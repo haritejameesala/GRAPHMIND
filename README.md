@@ -179,6 +179,12 @@ python eval/scripts/evaluate_answers.py --retrieval hybrid --split development -
 
 Set `GEMINI_API_KEY` and `DEEPEVAL_JUDGE_MODEL` in the project `.env` for the Gemini judge. The evaluator records judge token usage; judge cost remains unknown until a verified pricing table is configured.
 
+## Frontend and API contract
+
+The Next.js workspace calls every public API route: liveness/readiness, corpus listing and upload, Dense/Hybrid/Graph retrieval, cited answer generation, graph status/reindex, and persisted evaluation history. The typed client is in `frontend/lib/api.ts`, response contracts are in `frontend/lib/types.ts`, and each workspace view is a focused component under `frontend/components/`. See [the API reference](docs/api-reference.md) for request fields, limits, response behavior and screen-to-endpoint mapping.
+
+The global service indicator checks both API liveness and PostgreSQL readiness. Neo4j availability is shown separately because graph retrieval is optional to the core API.
+
 ## Development commands
 
 ```bash
