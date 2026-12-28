@@ -252,6 +252,7 @@ textarea:focus-visible {
   box-shadow: 0 0 0 3px rgba(58, 111, 153, .1);
 }
 .upload-drop input {
+  display: block;
   position: absolute;
   width: 1px;
   height: 1px;
