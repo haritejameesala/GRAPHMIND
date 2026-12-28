@@ -12,7 +12,7 @@ GraphMind answers questions over AI/ML research papers with traceable evidence. 
 - Hybrid retrieval using pgvector + PostgreSQL full-text search + exact identifier matching, fused by Reciprocal Rank Fusion (RRF).
 - Grounded answer generation through LiteLLM with configurable provider/model.
 - Structural citation-marker validation.
-- DeepEval evaluation harness using contextual relevancy, faithfulness and answer relevancy.
+- DeepEval evaluation harness using contextual relevancy, faithfulness and answer relevancy. The evaluation harness uses the Google GenAI SDK directly for its Gemini judge, independently of the backend LiteLLM environment.
 
 The golden benchmark is intentionally empty until questions and citations are verified against the source PDFs. No retrieval or answer-quality results are claimed yet.
 
@@ -50,10 +50,10 @@ GRAPHMIND/
 
 Requirements: Docker with Compose, Git, Python 3.11+ and Node.js 22+ for host-side evaluation.
 
-```powershell
+```bash
 git pull origin main
-Copy-Item .env.example .env
-# Edit .env and set LLM_MODEL, DEEPEVAL_JUDGE_MODEL and provider API keys.
+cp .env.example .env
+# Set LLM_MODEL, DEEPEVAL_JUDGE_MODEL and provider API keys in .env.
 docker compose up --build -d
 docker compose ps
 ```
@@ -65,19 +65,34 @@ Services:
 
 The first embedding request downloads BGE-base into a persistent Docker volume. PDF uploads are limited to 20 MiB; encrypted and scanned PDFs are unsupported.
 
-## Install evaluation tools
+## Separate Python environments
 
-```powershell
-py -m pip install -e "backend[dev]"
-py -m pip install -r eval/requirements.txt
+Backend and evaluation dependencies are intentionally isolated. LiteLLM is installed only in the backend environment. The DeepEval runner uses Gemini directly, avoiding a Click version conflict between DeepEval and LiteLLM/Hugging Face Hub.
+
+Backend:
+
+```bash
+python3 -m venv ~/.venvs/graphmind-backend
+source ~/.venvs/graphmind-backend/bin/activate
+python -m pip install -e "./backend[dev]"
+python -m pip check
+```
+
+Evaluation:
+
+```bash
+python3 -m venv ~/.venvs/graphmind-eval
+source ~/.venvs/graphmind-eval/bin/activate
+python -m pip install -r eval/requirements.txt
+python -m pip check
 ```
 
 ## Ingest papers
 
 Download candidate papers (the manifest is a candidate list, not a verified corpus):
 
-```powershell
-py eval/scripts/download_candidate_papers.py
+```bash
+python eval/scripts/download_candidate_papers.py
 ```
 
 Review each downloaded PDF under `data/papers/`, then upload through Swagger at `/docs` using `POST /v1/documents/upload`.
@@ -101,19 +116,19 @@ Example answer request:
 
 ## Evaluation
 
-First curate the 30 source-grounded questions in `eval/golden_set.json`. Then run retrieval comparison:
+First curate the 30 source-grounded questions in `eval/golden_set.json`. Then run retrieval comparison from the evaluation environment:
 
-```powershell
-py eval/scripts/compare_retrieval.py --mode both
+```bash
+python eval/scripts/compare_retrieval.py --mode both
 ```
 
-Run DeepEval answer-quality evaluation (default five development cases to control judge cost):
+Run DeepEval answer-quality evaluation (default five development cases to control judge usage):
 
-```powershell
-py eval/scripts/evaluate_answers.py --retrieval hybrid --split development --max-cases 5
+```bash
+python eval/scripts/evaluate_answers.py --retrieval hybrid --split development --max-cases 5
 ```
 
-DeepEval measures contextual relevancy, faithfulness and answer relevancy. The evaluator records answer-generation cost when LiteLLM can identify model pricing and separately tracks known judge costs. Unknown pricing is reported as null. Do not use held-out cases for tuning.
+Set `GEMINI_API_KEY` and a plain Gemini model ID in `DEEPEVAL_JUDGE_MODEL` in the repository `.env`. The evaluator measures contextual relevancy, faithfulness and answer relevancy. It records judge token usage; judge cost remains null until a verified price table is configured. Answer-generation cost is recorded only when LiteLLM has model-pricing metadata. Do not use held-out cases for tuning.
 
 ## Measurement policy
 
