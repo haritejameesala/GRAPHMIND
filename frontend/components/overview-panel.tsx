@@ -16,7 +16,7 @@ export function OverviewPanel(props: {
   const benchmark = overview?.benchmark;
   const curated = benchmark?.cases_curated ?? 0;
   const target = benchmark?.target_cases ?? 30;
-  const graphConnected = overview?.graph_available === true;
+  const graphConnected = overview?.graph_available === true && graphStatus !== null;
 
   return (
     <section className="page-content">
