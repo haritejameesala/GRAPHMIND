@@ -91,7 +91,10 @@ async def identifier_search(
                 COUNT(*)::integer AS identifier_match_count
             FROM chunks AS c
             JOIN documents AS d ON d.id = c.document_id
-            JOIN requested r ON strpos(lower(c.content), r.identifier) > 0
+            CROSS JOIN LATERAL unnest(
+                regexp_split_to_array(lower(c.content), '[^a-z0-9./-]+')
+            ) AS content_tokens(token)
+            JOIN requested r ON content_tokens.token = r.identifier
             GROUP BY c.id, c.document_id, c.chunk_index, c.page_number,
                      c.content, d.arxiv_id, d.title, d.source_url
         )
