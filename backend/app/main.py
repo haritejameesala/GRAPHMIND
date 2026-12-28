@@ -1,35 +1,72 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from neo4j import AsyncGraphDatabase
 
 from app.api.routes.answers import router as answers_router
 from app.api.routes.documents import router as documents_router
+from app.api.routes.graph import router as graph_router
 from app.api.routes.health import router as health_router
+from app.api.routes.metrics import router as metrics_router
 from app.api.routes.search import router as search_router
 from app.core.config import settings
 from app.db.pool import create_database_pool
+from app.graph.neo4j_store import initialize_graph
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     pool = await create_database_pool(settings.database_url)
     app.state.db_pool = pool
+    app.state.neo4j_driver = None
+    app.state.graph_database = settings.neo4j_database
+
+    if settings.neo4j_uri and settings.neo4j_password:
+        driver = AsyncGraphDatabase.driver(
+            settings.neo4j_uri,
+            auth=(settings.neo4j_username, settings.neo4j_password),
+        )
+        try:
+            await driver.verify_connectivity()
+            await initialize_graph(driver, settings.neo4j_database)
+            app.state.neo4j_driver = driver
+            logger.info("Connected to Neo4j graph service")
+        except Exception:
+            logger.exception("Neo4j is unavailable; graph routes will return 503")
+            await driver.close()
+
     try:
         yield
     finally:
+        if app.state.neo4j_driver is not None:
+            await app.state.neo4j_driver.close()
         if pool is not None:
             await pool.close()
 
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.3.0",
-    description="Evaluation-driven research retrieval API.",
+    version="0.4.0",
+    description="Evaluation-driven research retrieval API with optional Neo4j graph retrieval.",
     lifespan=lifespan,
+)
+
+origins = [item.strip() for item in settings.cors_origins.split(",") if item.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 app.include_router(health_router)
 app.include_router(documents_router)
 app.include_router(search_router)
 app.include_router(answers_router)
+app.include_router(graph_router)
+app.include_router(metrics_router)

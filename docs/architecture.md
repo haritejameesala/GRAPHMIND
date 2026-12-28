@@ -1,68 +1,93 @@
 # GraphMind architecture
 
-## Current implementation
+## System boundaries
 
-GraphMind has independent backend/frontend applications, local Postgres/pgvector infrastructure, page-aware PDF ingestion, FastEmbed BGE-base embeddings, Dense retrieval, Hybrid retrieval with RRF and LiteLLM answer generation. A DeepEval harness evaluates answer quality.
+- **Frontend:** Next.js UI for questions, search, corpus ingestion, graph index management and experiment history.
+- **Backend:** FastAPI request validation, retrieval orchestration, answer generation, document ingestion and metrics.
+- **PostgreSQL + pgvector:** Source of truth for documents, page-aware chunks, embeddings and evaluation runs.
+- **Neo4j:** Derived graph index. PostgreSQL remains canonical; Neo4j can be rebuilt from its documents and chunks.
+- **Evaluation:** Fixed golden data, retrieval metrics and separate DeepEval answer-quality metrics.
 
-## Repository ownership
-
-- `backend/`: APIs, database access, ingestion, embeddings, retrieval and answer generation.
-- `frontend/`: UI only; calls FastAPI over HTTP.
-- `eval/`: fixed, source-grounded benchmark, retrieval metrics and DeepEval answer evaluation.
-- `infra/`: local services and SQL initialization.
-- `docs/`: architecture and milestone records.
-
-## Retrieval topology
+## Request topology
 
 ```mermaid
 flowchart TD
-    Q[Research question] --> E[Local BGE query embedding]
-    Q --> F[PostgreSQL full-text search]
-    Q --> I[Technical identifier extraction]
-    E --> D[Exact pgvector top-k]
-    D --> RRF[Reciprocal Rank Fusion]
-    F --> RRF
-    I --> RRF
-    RRF --> CTX[Ranked evidence chunks]
-    CTX --> LLM[LiteLLM configured provider/model]
-    LLM --> ANS[Grounded answer with C1... citations]
-    ANS --> CV[Structural citation-marker check]
-    CV --> OUT[Answer + source metadata + token/cost telemetry]
+    U[Researcher] --> UI[Next.js workspace]
+    UI --> API[FastAPI]
+    API --> PG[(PostgreSQL)]
+    API --> BGE[FastEmbed BGE-base]
+    API --> NEO[(Neo4j)]
+    API --> LLM[LiteLLM]
+    PG --> ING[PDF extraction and chunking]
+    ING --> VEC[768-dimensional vectors]
+    VEC --> PG
+    PG --> GRAPHBUILD[Explicit graph reindex]
+    GRAPHBUILD --> NEO
+    EVAL[Golden set evaluator] --> API
+    EVAL --> RUNS[(eval_runs)]
+    API --> RUNS
 ```
 
-## Dense baseline
+## Ingestion
 
-1. Extract PDF text page by page.
-2. Chunk within pages while preserving PDF page provenance.
-3. Embed using local `BAAI/bge-base-en-v1.5` (768 dimensions).
-4. Store vectors and metadata in PostgreSQL.
-5. Embed the query and retrieve exact cosine top-k.
+1. Validate PDF header and enforce a 50 MiB upload boundary.
+2. Extract text page by page with pypdf. Encrypted, scanned and over-page-limit documents are rejected.
+3. Remove NUL characters from extracted text because PostgreSQL text values cannot contain the NUL byte.
+4. Chunk within page boundaries (350 words with 50-word overlap).
+5. Generate local `BAAI/bge-base-en-v1.5` embeddings (768 dimensions).
+6. In one PostgreSQL transaction, create the document and insert its chunks.
+7. Store the original file SHA-256 for duplicate detection.
 
-No approximate HNSW index is used in the baseline.
+## Dense retrieval
+
+The query is embedded locally. PostgreSQL/pgvector orders all stored vectors by exact cosine distance. The baseline intentionally uses exact search rather than ANN so retrieval is deterministic and can serve as the initial reference.
 
 ## Hybrid retrieval
 
-Hybrid retrieval runs three independent candidate channels:
+Three candidate channels run independently:
 
-- Dense: pgvector cosine similarity.
-- Lexical: PostgreSQL `websearch_to_tsquery('simple', ...)` against the generated `tsvector` and GIN index.
-- Identifier: exact, case-insensitive substring matching for acronym, mixed-case, versioned and hyphenated identifiers extracted from the query.
+- **Dense:** pgvector cosine similarity.
+- **Lexical:** PostgreSQL `websearch_to_tsquery('simple', ...)` over generated `tsvector` and GIN index, ranked with `ts_rank_cd`.
+- **Identifier:** query acronyms/model/version tokens are matched against document titles and chunk bodies. Title matches rank above incidental mentions in another paper.
 
-Ranks are fused with Reciprocal Rank Fusion:
+The candidate ranks are fused with Reciprocal Rank Fusion:
 
 `RRF(d) = Σ 1 / (k + rank_channel(d))`
 
-The default RRF constant is 60. The response preserves each channel rank for debugging. This is not BM25; PostgreSQL FTS is a lexical ranker based on `ts_rank_cd`.
+This lexical channel is not BM25. All channel ranks are returned for inspection.
 
-## Answer generation and evaluation
+## Graph-assisted retrieval
 
-LiteLLM is used as a provider-call adapter. The model ID is configured with `LLM_MODEL`; API keys are read from environment variables. Retrieved documents are treated as untrusted data. The answer prompt requests citation IDs assigned to retrieved chunks.
+Neo4j is an optional service and the graph is a derived index. The reindex endpoint reads the existing PostgreSQL chunks and creates:
 
-The citation verifier checks that citation markers refer to retrieved context IDs. This is structural validation only; it does not prove semantic entailment. DeepEval separately scores contextual relevancy, faithfulness and answer relevancy using a configurable judge model.
+- `GraphMindDocument` nodes with arXiv ID and title.
+- `GraphMindChunk` nodes with chunk ID, page number and passage text.
+- `GraphMindConcept` nodes derived deterministically from paper-title terms and technical acronym/model tokens.
+- `HAS_CHUNK` and `MENTIONS` relationships.
+
+The extraction is a transparent lexical baseline, not semantic entity linking. Query terms match concept nodes, and co-mentioned concepts provide neighboring chunk expansion. Graph reindexing deletes and replaces only nodes carrying the `GraphMind*` labels; it does not mutate PostgreSQL.
+
+The next graph milestone is typed, source-grounded relations and entity disambiguation evaluated on multi-hop questions. Do not describe the present lexical graph as a full ontology-based GraphRAG system.
+
+## Answer generation and provenance
+
+Dense, Hybrid and Graph modes return source chunks with paper ID, title and PDF page. LiteLLM receives the question and bounded retrieved context. The prompt treats excerpts as untrusted data and asks the model to cite each factual claim with supplied `[C#]` markers.
+
+The structural citation verifier checks citation IDs against the retrieved context. It does not entailment-check the claims. DeepEval separately evaluates contextual relevancy, faithfulness and answer relevancy for curated answerable cases.
+
+## API and UI
+
+- `GET /v1/documents`: indexed catalogue and chunk/page totals.
+- `GET /v1/metrics/overview`: live corpus totals and recent evaluation runs.
+- `POST /v1/search/dense`, `/hybrid`, `/graph`: evidence retrieval.
+- `POST /v1/answers`: answer generation over the selected retriever.
+- `POST /v1/graph/reindex`: rebuild the Neo4j projection.
+- Next.js calls the API from the browser; CORS is restricted to configured local origins.
 
 ## Deliberate boundaries
 
-- The benchmark must be curated and cited from actual PDFs; it is not generated from model memory.
-- Unanswerable-case refusal evaluation is a separate metric to add.
-- Semantic caching, Neo4j GraphRAG and cross-encoder reranking are not enabled until their ablations are run.
-- Model costs are reported only when LiteLLM has pricing metadata; unknown costs remain null.
+- The golden set remains empty until expected answers and verbatim source quotes are verified from the PDF pages.
+- There are no claimed benchmark scores until the dataset is populated and runs are persisted.
+- Graph extraction is heuristic and must be evaluated before it is used as evidence of semantic relationships.
+- No cross-encoder or semantic cache is enabled yet.
+- Unknown model costs remain null rather than being estimated from unverified pricing.

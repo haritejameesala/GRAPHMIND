@@ -12,29 +12,24 @@ The benchmark is a product artifact, not demo content. Every expected answer mus
 
 Target splits by category: 8/2 single-hop, 12/3 multi-hop and 4/1 unanswerable (development/held-out).
 
-## Candidate paper corpus
-
-`papers.json` contains candidate arXiv identifiers to review. These are not yet verified as a final corpus. Run:
-
-```bash
-python eval/scripts/download_candidate_papers.py
-```
-
-PDF files are saved under `data/papers/`, which is git-ignored. Check each title, version, page numbering, licence and relevance before using it.
-
 ## Required evidence
 
-For every answerable case, record the exact question and expected answer, atomic expected claims, source arXiv ID, PDF page number, verbatim quote, and development/held-out split.
-
-For an unanswerable case, set `answerable: false`, `expected_answer: null`, empty `expected_claims` and `source_refs`, and `expected_behavior: "abstain"`.
+For every answerable case, record the exact question and expected answer, atomic expected claims, source arXiv ID, PDF page number and verbatim quote. For an unanswerable case, set `answerable: false`, `expected_answer: null`, empty `expected_claims` and `source_refs`, and `expected_behavior: "abstain"`.
 
 ## Curation rules
 
-1. Read each source before writing the expected answer. Do not generate ground truth from model memory.
-2. Ensure multi-hop questions require at least two documented relationships.
+1. Read the source PDF before writing expected answers. Do not create ground truth from model memory.
+2. Ensure multi-hop questions require at least two independently supported relationships.
 3. Keep held-out cases out of prompt, chunking and retrieval tuning. If a held-out case is used for tuning, move it to development and create a replacement.
 4. Check every answer and citation against the actual PDF page.
 5. Record dataset version changes in Git.
+6. The PDFs are local and git-ignored. The golden set must store only the required text evidence and source metadata, not the PDF binaries.
+
+## Retrieval and answer evaluation
+
+`compare_retrieval.py` compares Dense and Hybrid retrieval on answerable cases using page references, Recall@5, MRR, nDCG@5 and P95 latency. `evaluate_answers.py` uses DeepEval for contextual relevancy, faithfulness and answer relevancy. Unanswerable cases need a separate abstention/refusal evaluator; they are not scored by those three answerable-only metrics.
+
+Graph-assisted search is an experimental lexical concept graph at this stage. It should be compared using the same benchmark after the Dense and Hybrid baselines are established.
 
 ## Validate
 

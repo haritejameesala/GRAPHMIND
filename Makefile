@@ -1,10 +1,12 @@
 SHELL := /bin/bash
 
-.PHONY: install-dev up down logs ps test lint eval-check eval-require-30 download-papers dense-eval clean
+.PHONY: install-backend install-eval up down logs ps test lint eval-check eval-require-30 download-papers retrieval-eval clean purge-data
 
-install-dev:
+install-backend:
 	cd backend && python -m pip install -e ".[dev]"
-	pip install -r eval/requirements.txt
+
+install-eval:
+	python -m pip install -r eval/requirements.txt
 
 up:
 	docker compose up --build -d
@@ -33,8 +35,13 @@ eval-require-30:
 download-papers:
 	python eval/scripts/download_candidate_papers.py
 
-dense-eval:
-	python eval/scripts/run_dense_eval.py
+retrieval-eval:
+	python eval/scripts/compare_retrieval.py --mode both
 
 clean:
+	docker compose down
+	rm -rf frontend/.next frontend/node_modules
+
+purge-data:
+	@echo "WARNING: This removes the PostgreSQL, Neo4j and embedding-model Docker volumes."
 	docker compose down -v

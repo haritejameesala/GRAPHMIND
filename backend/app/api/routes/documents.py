@@ -1,9 +1,10 @@
 import asyncio
 import hashlib
 import re
+from typing import Any
 
 import asyncpg
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile, status
 
 from app.embeddings.bge import embed_documents, vector_literal
 from app.ingestion.chunker import chunk_pages
@@ -12,6 +13,48 @@ from app.ingestion.pdf_loader import extract_pdf_pages
 router = APIRouter(prefix="/v1/documents", tags=["documents"])
 MAX_PDF_BYTES = 50 * 1024 * 1024
 ARXIV_ID_PATTERN = re.compile(r"^\d{4}\.\d{4,5}(?:v\d+)?$")
+
+
+@router.get("")
+async def list_documents(
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=250),
+) -> dict[str, Any]:
+    """List indexed papers with chunk and page counts."""
+    pool = getattr(request.app.state, "db_pool", None)
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database is unavailable")
+    async with pool.acquire() as connection:
+        rows = await connection.fetch(
+            """
+            SELECT
+                d.id,
+                d.arxiv_id,
+                d.title,
+                d.publication_year,
+                d.source_url,
+                d.created_at,
+                COUNT(c.id)::integer AS chunk_count,
+                COUNT(DISTINCT c.page_number)::integer AS pages_with_text
+            FROM documents AS d
+            LEFT JOIN chunks AS c ON c.document_id = d.id
+            GROUP BY d.id
+            ORDER BY d.created_at DESC
+            LIMIT $1
+            """,
+            limit,
+        )
+    return {
+        "documents": [
+            {
+                **dict(row),
+                "id": str(row["id"]),
+                "created_at": row["created_at"].isoformat(),
+            }
+            for row in rows
+        ],
+        "count": len(rows),
+    }
 
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
@@ -59,7 +102,6 @@ async def upload_pdf(
     try:
         async with pool.acquire() as connection:
             async with connection.transaction():
-                # Serialize identical uploads so concurrent requests cannot duplicate a PDF.
                 await connection.execute(
                     "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
                     source_sha256,

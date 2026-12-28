@@ -13,6 +13,11 @@ class ExtractedPage:
     text: str
 
 
+def sanitize_extracted_text(text: str) -> str:
+    """Remove characters PostgreSQL TEXT cannot represent and trim page edges."""
+    return text.replace("\x00", "").strip()
+
+
 def extract_pdf_pages(pdf_bytes: bytes) -> list[ExtractedPage]:
     """Extract text with 1-based PDF page provenance. OCR is intentionally unsupported."""
     reader = PdfReader(BytesIO(pdf_bytes), strict=True)
@@ -24,10 +29,7 @@ def extract_pdf_pages(pdf_bytes: bytes) -> list[ExtractedPage]:
     pages: list[ExtractedPage] = []
     extracted_characters = 0
     for page_number, page in enumerate(reader.pages, start=1):
-        raw_text = page.extract_text() or ""
-
-        # PostgreSQL TEXT columns cannot store NUL characters.
-        text = raw_text.replace("\x00", "").strip()
+        text = sanitize_extracted_text(page.extract_text() or "")
         extracted_characters += len(text)
         if extracted_characters > MAX_EXTRACTED_CHARACTERS:
             raise ValueError("Extracted PDF text exceeds the 5-million-character limit")

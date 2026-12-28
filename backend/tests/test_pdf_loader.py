@@ -4,7 +4,7 @@ import pytest
 from pypdf import PdfWriter
 from pypdf.errors import PdfReadError
 
-from app.ingestion.pdf_loader import extract_pdf_pages
+from app.ingestion.pdf_loader import extract_pdf_pages, sanitize_extracted_text
 
 
 def test_empty_pdf_page_is_rejected_as_non_extractable() -> None:
@@ -20,3 +20,7 @@ def test_empty_pdf_page_is_rejected_as_non_extractable() -> None:
 def test_invalid_pdf_is_rejected() -> None:
     with pytest.raises(PdfReadError):
         extract_pdf_pages(b"not a pdf")
+
+
+def test_sanitizer_removes_nul_bytes_without_changing_other_text() -> None:
+    assert sanitize_extracted_text("  QLoRA\x00 uses NF4.  ") == "QLoRA uses NF4."

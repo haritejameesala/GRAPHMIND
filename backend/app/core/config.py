@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     embedding_cache_path: str = "/models"
     llm_model: str | None = None
     llm_max_tokens: int = 1200
+    cors_origins: str = "http://localhost:3001"
+    neo4j_uri: str | None = None
+    neo4j_username: str = "neo4j"
+    neo4j_password: str | None = None
+    neo4j_database: str = "neo4j"
 
     model_config = SettingsConfigDict(
         env_file=None,

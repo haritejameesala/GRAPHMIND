@@ -5,28 +5,19 @@ from app.embeddings.bge import vector_literal
 
 
 def extract_identifiers(query: str) -> list[str]:
-    """Extract technical acronyms, model names and version identifiers."""
+    """Extract acronyms, model names and versioned identifiers, not generic phrases."""
     token_pattern = re.compile(
         r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?:[-/.][A-Za-z0-9]+)*(?![A-Za-z0-9])"
     )
-
     found: dict[str, str] = {}
-
     for match in token_pattern.finditer(query):
         value = match.group(0).strip(".,:;()[]{}")
-
-        has_multiple_capitals = sum(
-            char.isupper() for char in value
-        ) >= 2
-
+        has_multiple_capitals = sum(char.isupper() for char in value) >= 2
         has_digit = any(char.isdigit() for char in value)
-
-        if len(value) >= 2 and (
-            has_multiple_capitals or has_digit
-        ):
+        if len(value) >= 2 and (has_multiple_capitals or has_digit):
             found.setdefault(value.casefold(), value)
-
     return list(found.values())
+
 
 async def lexical_search(
     connection: Any,
@@ -34,7 +25,7 @@ async def lexical_search(
     *,
     limit: int = 20,
 ) -> list[dict[str, Any]]:
-    """PostgreSQL full-text retrieval using the existing generated search_vector."""
+    """PostgreSQL full-text retrieval using the generated search_vector."""
     if not 1 <= limit <= 100:
         raise ValueError("limit must be between 1 and 100")
 
@@ -73,11 +64,9 @@ async def identifier_search(
     *,
     limit: int = 20,
 ) -> list[dict[str, Any]]:
-    """Prioritize exact technical identifier matches in paper titles."""
-
+    """Rank exact identifier mentions in titles above incidental body mentions."""
     if not identifiers:
         return []
-
     if not 1 <= limit <= 100:
         raise ValueError("limit must be between 1 and 100")
 
@@ -98,42 +87,24 @@ async def identifier_search(
                 d.arxiv_id,
                 d.title,
                 d.source_url,
-
                 (
                     SELECT COUNT(*)::integer
                     FROM requested r
-                    WHERE EXISTS (
-                        SELECT 1
-                        FROM unnest(
-                            regexp_split_to_array(
-                                lower(d.title),
-                                '[^a-z0-9./-]+'
-                            )
-                        ) AS title_tokens(token)
-                        WHERE title_tokens.token = r.identifier
+                    WHERE r.identifier = ANY(
+                        regexp_split_to_array(lower(d.title), '[^a-z0-9./-]+')
                     )
                 ) AS title_match_count,
-
                 (
                     SELECT COUNT(*)::integer
                     FROM requested r
-                    WHERE EXISTS (
-                        SELECT 1
-                        FROM unnest(
-                            regexp_split_to_array(
-                                lower(c.content),
-                                '[^a-z0-9./-]+'
-                            )
-                        ) AS content_tokens(token)
-                        WHERE content_tokens.token = r.identifier
+                    WHERE r.identifier = ANY(
+                        regexp_split_to_array(lower(c.content), '[^a-z0-9./-]+')
                     )
                 ) AS body_match_count,
-
                 ts_rank_cd(
                     c.search_vector,
                     websearch_to_tsquery('simple', $2)
                 )::double precision AS query_lexical_score
-
             FROM chunks AS c
             JOIN documents AS d ON d.id = c.document_id
         )
@@ -145,7 +116,9 @@ async def identifier_search(
             content,
             arxiv_id,
             title,
-            source_url
+            source_url,
+            title_match_count,
+            body_match_count
         FROM ranked_chunks
         WHERE title_match_count > 0 OR body_match_count > 0
         ORDER BY
@@ -159,7 +132,6 @@ async def identifier_search(
         query,
         limit,
     )
-
     return [dict(row) for row in rows]
 
 
@@ -172,7 +144,7 @@ async def hybrid_search(
     candidate_k: int = 20,
     rrf_k: int = 60,
 ) -> list[dict[str, Any]]:
-    """Fuse dense, PostgreSQL FTS and exact identifier ranks with RRF."""
+    """Fuse dense, PostgreSQL FTS and title-aware identifier ranks with RRF."""
     if not 1 <= top_k <= 20:
         raise ValueError("top_k must be between 1 and 20")
     if not top_k <= candidate_k <= 100:
@@ -204,7 +176,9 @@ async def hybrid_search(
     )
     lexical_rows = await lexical_search(connection, query, limit=candidate_k)
     identifiers = extract_identifiers(query)
-    identifier_rows = await identifier_search(connection, identifiers, limit=candidate_k)
+    identifier_rows = await identifier_search(
+        connection, identifiers, query, limit=candidate_k
+    )
 
     rankings = {
         "dense": [dict(row) for row in dense_rows],

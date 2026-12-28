@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.embeddings.bge import embed_query
 from app.generation.answering import generate_grounded_answer
+from app.graph.neo4j_store import graph_search
 from app.retrieval.dense import dense_search
 from app.retrieval.hybrid import hybrid_search
 
@@ -14,7 +15,7 @@ router = APIRouter(prefix="/v1/answers", tags=["answers"])
 
 class AnswerRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
-    retrieval_mode: Literal["dense", "hybrid"] = "hybrid"
+    retrieval_mode: Literal["dense", "hybrid", "graph"] = "hybrid"
     top_k: int = Field(default=5, ge=1, le=20)
     candidate_k: int = Field(default=20, ge=5, le=100)
 
@@ -26,26 +27,42 @@ async def create_answer(body: AnswerRequest, request: Request) -> dict[str, Any]
     if pool is None:
         raise HTTPException(status_code=503, detail="Database is unavailable")
 
-    try:
-        query_embedding = await asyncio.to_thread(embed_query, body.question)
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="Local embedding model is unavailable") from exc
-
-    async with pool.acquire() as connection:
-        if body.retrieval_mode == "dense":
-            results = await dense_search(
-                connection,
-                query_embedding,
-                top_k=body.top_k,
-            )
-        else:
-            results = await hybrid_search(
-                connection,
+    if body.retrieval_mode == "graph":
+        driver = getattr(request.app.state, "neo4j_driver", None)
+        if driver is None:
+            raise HTTPException(status_code=503, detail="Neo4j graph service is unavailable")
+        try:
+            results = await graph_search(
+                driver,
+                request.app.state.graph_database,
                 body.question,
-                query_embedding,
-                top_k=body.top_k,
-                candidate_k=max(body.candidate_k, body.top_k),
+                body.top_k,
             )
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Graph retrieval failed") from exc
+    else:
+        try:
+            query_embedding = await asyncio.to_thread(embed_query, body.question)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503, detail="Local embedding model is unavailable"
+            ) from exc
+
+        async with pool.acquire() as connection:
+            if body.retrieval_mode == "dense":
+                results = await dense_search(
+                    connection,
+                    query_embedding,
+                    top_k=body.top_k,
+                )
+            else:
+                results = await hybrid_search(
+                    connection,
+                    body.question,
+                    query_embedding,
+                    top_k=body.top_k,
+                    candidate_k=max(body.candidate_k, body.top_k),
+                )
 
     if not results:
         return {
