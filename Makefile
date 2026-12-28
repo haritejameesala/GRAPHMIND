@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: install-backend install-eval up down logs ps test lint eval-check eval-require-30 download-papers retrieval-eval clean purge-data
+.PHONY: install-backend install-eval up down logs ps test lint eval-check eval-require-30 download-papers retrieval-eval clean purge-data frontend-check
 
 install-backend:
 	cd backend && python -m pip install -e ".[dev]"
@@ -37,6 +37,9 @@ download-papers:
 
 retrieval-eval:
 	python eval/scripts/compare_retrieval.py --mode both
+
+frontend-check:
+	cd frontend && npm run typecheck && npm run build
 
 clean:
 	docker compose down
