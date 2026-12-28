@@ -77,4 +77,7 @@ async def create_answer(body: AnswerRequest, request: Request) -> dict[str, Any]
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail="Configured LLM provider request failed") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="Configured LLM provider request failed",
+        ) from exc

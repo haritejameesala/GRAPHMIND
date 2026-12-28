@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import os
 import time
 from pathlib import Path
@@ -25,6 +26,7 @@ from litellm import completion, completion_cost
 ROOT = Path(__file__).resolve().parents[1]
 DATASET_PATH = ROOT / "golden_set.json"
 RESULTS_DIR = ROOT / "results"
+LOGGER = logging.getLogger("graphmind.eval")
 
 
 class LiteLLMJudge(DeepEvalBaseLLM):
@@ -34,6 +36,7 @@ class LiteLLMJudge(DeepEvalBaseLLM):
         self.model_name = model_name
         self.total_cost_usd = 0.0
         self.known_cost_calls = 0
+        self.unknown_cost_calls = 0
 
     def load_model(self) -> None:
         return None
@@ -48,8 +51,10 @@ class LiteLLMJudge(DeepEvalBaseLLM):
             cost = float(completion_cost(completion_response=response))
             self.total_cost_usd += cost
             self.known_cost_calls += 1
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            # Pricing metadata is optional; an unknown price must not fail an evaluation.
+            self.unknown_cost_calls += 1
+            LOGGER.debug("Could not estimate judge-call cost: %s", type(exc).__name__)
         return str(response.choices[0].message.content or "")
 
     async def a_generate(self, prompt: str) -> str:
@@ -174,13 +179,15 @@ async def main() -> int:
             "contextual_relevancy": average("contextual_relevancy"),
             "faithfulness": average("faithfulness"),
             "answer_relevancy": average("answer_relevancy"),
-            "answer_generation_cost_usd_per_query": (
+            "answer_generation_cost_usd_per_known_query": (
                 sum(generation_costs) / len(generation_costs) if generation_costs else None
             ),
+            "answer_cost_known_queries": len(generation_costs),
             "judge_cost_usd_total": (
                 judge.total_cost_usd if judge.known_cost_calls else None
             ),
             "judge_cost_known_calls": judge.known_cost_calls,
+            "judge_cost_unknown_calls": judge.unknown_cost_calls,
             "evaluation_wall_time_seconds": round(time.perf_counter() - started, 3),
             "citation_marker_valid_rate": (
                 sum(1 for row in results if row["citation_check"]["valid"]) / len(results)
