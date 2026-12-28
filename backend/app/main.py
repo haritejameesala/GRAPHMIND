@@ -16,6 +16,11 @@ from app.core.config import settings
 from app.db.pool import create_database_pool
 from app.graph.neo4j_store import initialize_graph
 
+logging.basicConfig(
+    level=getattr(logging, settings.log_level.upper(), logging.INFO),
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -23,6 +28,8 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     pool = await create_database_pool(settings.database_url)
     app.state.db_pool = pool
+    if pool is not None:
+        logger.info("PostgreSQL connection pool initialized")
     app.state.neo4j_driver = None
     app.state.graph_database = settings.neo4j_database
 
