@@ -10,7 +10,7 @@ from app.ingestion.chunker import chunk_pages
 from app.ingestion.pdf_loader import extract_pdf_pages
 
 router = APIRouter(prefix="/v1/documents", tags=["documents"])
-MAX_PDF_BYTES = 20 * 1024 * 1024
+MAX_PDF_BYTES = 50 * 1024 * 1024
 ARXIV_ID_PATTERN = re.compile(r"^\d{4}\.\d{4,5}(?:v\d+)?$")
 
 
@@ -32,7 +32,7 @@ async def upload_pdf(
     pdf_bytes = await file.read(MAX_PDF_BYTES + 1)
     await file.close()
     if len(pdf_bytes) > MAX_PDF_BYTES:
-        raise HTTPException(status_code=413, detail="PDF exceeds the 20 MiB upload limit")
+        raise HTTPException(status_code=413, detail="PDF exceeds the 50 MiB upload limit")
     if not pdf_bytes.startswith(b"%PDF-"):
         raise HTTPException(status_code=415, detail="Upload must be a PDF file")
 

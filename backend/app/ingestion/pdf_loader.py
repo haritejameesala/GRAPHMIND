@@ -24,7 +24,10 @@ def extract_pdf_pages(pdf_bytes: bytes) -> list[ExtractedPage]:
     pages: list[ExtractedPage] = []
     extracted_characters = 0
     for page_number, page in enumerate(reader.pages, start=1):
-        text = (page.extract_text() or "").strip()
+        raw_text = page.extract_text() or ""
+
+        # PostgreSQL TEXT columns cannot store NUL characters.
+        text = raw_text.replace("\x00", "").strip()
         extracted_characters += len(text)
         if extracted_characters > MAX_EXTRACTED_CHARACTERS:
             raise ValueError("Extracted PDF text exceeds the 5-million-character limit")

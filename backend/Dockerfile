@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 RUN addgroup --system graphmind \
-    && adduser --system --ingroup graphmind --home /home/graphmind --create-home graphmind \
+    && adduser --system --ingroup graphmind --home /home/graphmind graphmind \
     && mkdir -p /models \
     && chown -R graphmind:graphmind /models /home/graphmind
 

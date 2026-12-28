@@ -5,21 +5,28 @@ from app.embeddings.bge import vector_literal
 
 
 def extract_identifiers(query: str) -> list[str]:
-    """Extract acronyms, mixed-case names, version IDs and hyphenated technical tokens."""
+    """Extract technical acronyms, model names and version identifiers."""
     token_pattern = re.compile(
         r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?:[-/.][A-Za-z0-9]+)*(?![A-Za-z0-9])"
     )
+
     found: dict[str, str] = {}
+
     for match in token_pattern.finditer(query):
         value = match.group(0).strip(".,:;()[]{}")
-        has_multiple_capitals = sum(char.isupper() for char in value) >= 2
-        has_version_or_separator = any(char.isdigit() for char in value) or any(
-            char in "-/." for char in value
-        )
-        if len(value) >= 2 and (has_multiple_capitals or has_version_or_separator):
-            found.setdefault(value.casefold(), value)
-    return list(found.values())
 
+        has_multiple_capitals = sum(
+            char.isupper() for char in value
+        ) >= 2
+
+        has_digit = any(char.isdigit() for char in value)
+
+        if len(value) >= 2 and (
+            has_multiple_capitals or has_digit
+        ):
+            found.setdefault(value.casefold(), value)
+
+    return list(found.values())
 
 async def lexical_search(
     connection: Any,
@@ -62,12 +69,15 @@ async def lexical_search(
 async def identifier_search(
     connection: Any,
     identifiers: list[str],
+    query: str,
     *,
     limit: int = 20,
 ) -> list[dict[str, Any]]:
-    """Find chunks containing exact technical identifiers (case-insensitive)."""
+    """Prioritize exact technical identifier matches in paper titles."""
+
     if not identifiers:
         return []
+
     if not 1 <= limit <= 100:
         raise ValueError("limit must be between 1 and 100")
 
@@ -78,7 +88,7 @@ async def identifier_search(
             FROM unnest($1::text[]) AS value
             WHERE trim(value) <> ''
         ),
-        matches AS (
+        ranked_chunks AS (
             SELECT
                 c.id AS chunk_id,
                 c.document_id,
@@ -88,23 +98,68 @@ async def identifier_search(
                 d.arxiv_id,
                 d.title,
                 d.source_url,
-                COUNT(*)::integer AS identifier_match_count
+
+                (
+                    SELECT COUNT(*)::integer
+                    FROM requested r
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM unnest(
+                            regexp_split_to_array(
+                                lower(d.title),
+                                '[^a-z0-9./-]+'
+                            )
+                        ) AS title_tokens(token)
+                        WHERE title_tokens.token = r.identifier
+                    )
+                ) AS title_match_count,
+
+                (
+                    SELECT COUNT(*)::integer
+                    FROM requested r
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM unnest(
+                            regexp_split_to_array(
+                                lower(c.content),
+                                '[^a-z0-9./-]+'
+                            )
+                        ) AS content_tokens(token)
+                        WHERE content_tokens.token = r.identifier
+                    )
+                ) AS body_match_count,
+
+                ts_rank_cd(
+                    c.search_vector,
+                    websearch_to_tsquery('simple', $2)
+                )::double precision AS query_lexical_score
+
             FROM chunks AS c
             JOIN documents AS d ON d.id = c.document_id
-            CROSS JOIN LATERAL unnest(
-                regexp_split_to_array(lower(c.content), '[^a-z0-9./-]+')
-            ) AS content_tokens(token)
-            JOIN requested r ON content_tokens.token = r.identifier
-            GROUP BY c.id, c.document_id, c.chunk_index, c.page_number,
-                     c.content, d.arxiv_id, d.title, d.source_url
         )
-        SELECT * FROM matches
-        ORDER BY identifier_match_count DESC, chunk_id
-        LIMIT $2
+        SELECT
+            chunk_id,
+            document_id,
+            chunk_index,
+            page_number,
+            content,
+            arxiv_id,
+            title,
+            source_url
+        FROM ranked_chunks
+        WHERE title_match_count > 0 OR body_match_count > 0
+        ORDER BY
+            title_match_count DESC,
+            query_lexical_score DESC,
+            body_match_count DESC,
+            chunk_id
+        LIMIT $3
         """,
         identifiers,
+        query,
         limit,
     )
+
     return [dict(row) for row in rows]
 
 
