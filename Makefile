@@ -1,6 +1,9 @@
 SHELL := /bin/bash
 
-.PHONY: up down logs ps test lint eval-check eval-require-30 clean
+.PHONY: install-dev up down logs ps test lint eval-check eval-require-30 clean
+
+install-dev:
+	cd backend && python -m pip install -e ".[dev]"
 
 up:
 	docker compose up --build -d
