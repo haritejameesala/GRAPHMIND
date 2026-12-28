@@ -56,7 +56,7 @@ docker compose up --build
 ```
 
 Services:
-- Frontend: http://localhost:3000
+- Frontend: http://localhost:3001
 - FastAPI: http://localhost:8000
 - API docs: http://localhost:8000/docs
 - PostgreSQL: localhost:55433 (container port 5432)
