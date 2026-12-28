@@ -6,32 +6,7 @@ GraphMind answers questions over AI/ML research papers with traceable evidence. 
 
 ## Current status
 
-**Stage 1 — foundation and evaluation contracts.** The repository is being scaffolded. The benchmark schema is in place, but the golden set is intentionally unpopulated until each question has been checked against the source papers. No retrieval-quality results are claimed yet.
-
-## Architecture at a glance
-
-```text
-                         ┌─────────────────────────┐
-                         │    Next.js frontend     │
-                         └────────────┬────────────┘
-                                      │ HTTP
-                         ┌────────────▼────────────┐
-                         │     FastAPI backend     │
-                         │  ingestion / query API  │
-                         └────────────┬────────────┘
-                                      │
-                         ┌────────────▼────────────┐
-                         │    Dense RAG baseline   │
-                         │ embed → pgvector → cite │
-                         └────────────┬────────────┘
-                                      │
-                         ┌────────────▼────────────┐
-                         │ PostgreSQL + pgvector  │
-                         └─────────────────────────┘
-
-       Later, only after evaluation: Hybrid RAG → reranking → Neo4j GraphRAG
-       Later, only after evaluation: LLM gateway → guardrails → cache/cost controls
-```
+**Stage 1 — foundation and evaluation contracts.** The repository is scaffolded. The benchmark schema is in place, but the golden set is intentionally unpopulated until each question has been checked against the source papers. No retrieval-quality results are claimed yet.
 
 ## Repository layout
 
@@ -63,9 +38,17 @@ GRAPHMIND/
 └── README.md
 ```
 
+### Folder ownership
+
+- **backend:** all API, database, ingestion, embedding, retrieval and generation logic. The frontend never connects directly to the database.
+- **frontend:** presentation and user interaction. It communicates with FastAPI over HTTP.
+- **eval:** source-grounded golden questions, evaluation schemas, runners and experiment reports.
+- **infra:** Docker and database initialization. Future hosted infrastructure belongs here.
+- **docs:** architecture decisions, data contracts and milestone documentation.
+
 ## Run locally
 
-Requirements: Docker with the Compose plugin, Git, and (for running checks outside Docker) Python 3.11+ and Node.js 22+.
+Requirements: Docker with the Compose plugin, Git, Python 3.11+ and Node.js 22+ for local development checks.
 
 ```bash
 cp .env.example .env
@@ -76,20 +59,29 @@ Services:
 - Frontend: http://localhost:3000
 - FastAPI: http://localhost:8000
 - API docs: http://localhost:8000/docs
-- PostgreSQL: localhost:5432
+- PostgreSQL: localhost:55433 (container port 5432)
 
-The database is for local development only. The example credentials must never be used in a deployed environment.
+The non-default host port avoids conflicting with an existing local PostgreSQL instance. The database credentials are for local development only.
 
-## Useful commands
+## Local development commands
+
+Install Python development dependencies once:
 
 ```bash
-make up          # Start local containers
-make down        # Stop containers
+make install-dev
+```
+
+Then:
+
+```bash
+make up          # Build and start local containers
+make down        # Stop containers (preserve database volume)
 make logs        # Follow service logs
+make ps          # Show service status
 make test        # Run backend tests
 make lint        # Run Ruff
 make eval-check  # Validate golden-set structure
-make clean       # Remove containers and local database volume
+make clean       # Stop containers and DELETE the local database volume
 ```
 
 ## Measurement policy
