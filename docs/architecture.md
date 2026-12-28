@@ -84,6 +84,10 @@ The structural citation verifier checks citation IDs against the retrieved conte
 - `POST /v1/graph/reindex`: rebuild the Neo4j projection.
 - Next.js calls the API from the browser; CORS is restricted to configured local origins.
 
+## Frontend organization and API contract
+
+The Next.js page coordinates tab selection, workspace state and refresh behavior. Typed network calls live in `frontend/lib/api.ts`; shared API models live in `frontend/lib/types.ts`; screen-specific rendering is split into `frontend/components/`. The service indicator calls both health endpoints, while graph availability and index counts come from the graph and overview routes. The complete screen-to-endpoint mapping is maintained in [the API reference](api-reference.md).
+
 ## Deliberate boundaries
 
 - The golden set remains empty until expected answers and verbatim source quotes are verified from the PDF pages.
