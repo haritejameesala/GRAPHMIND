@@ -1,47 +1,68 @@
 # GraphMind architecture
 
-## Current implementation boundary
+## Current implementation
 
-Stage 1 provides local infrastructure, a FastAPI shell, database schema, a separate frontend and the evaluation-data contract.
-
-Stage 2 adds page-aware PDF text ingestion, local BGE embeddings and exact pgvector retrieval. The API does not send PDF text to a hosted embedding provider.
+GraphMind has independent backend/frontend applications, local Postgres/pgvector infrastructure, page-aware PDF ingestion, FastEmbed BGE-base embeddings, Dense retrieval, Hybrid retrieval with RRF and LiteLLM answer generation. A DeepEval harness evaluates answer quality.
 
 ## Repository ownership
 
-- `backend/`: HTTP APIs, configuration, database access, ingestion, embeddings and retrieval. The frontend never connects directly to the database.
-- `frontend/`: user interface only; calls the backend over HTTP.
-- `eval/`: fixed source-grounded benchmark, schemas, runners and experiment reports; independent of the UI.
-- `infra/`: local service configuration and database initialization.
-- `docs/`: architecture decisions, data contracts and milestones.
+- `backend/`: APIs, database access, ingestion, embeddings, retrieval and answer generation.
+- `frontend/`: UI only; calls FastAPI over HTTP.
+- `eval/`: fixed, source-grounded benchmark, retrieval metrics and DeepEval answer evaluation.
+- `infra/`: local services and SQL initialization.
+- `docs/`: architecture and milestone records.
 
-## Local topology
+## Retrieval topology
 
 ```mermaid
 flowchart TD
-    Browser[Next.js frontend :3001] --> API[FastAPI :8000]
-    API --> PDF[PDF extraction and page-aware chunks]
-    PDF --> EMB[Local FastEmbed BGE-base 768d]
-    EMB --> DB[(PostgreSQL 16 + pgvector :55433)]
-    Query[Research question] --> QEMB[Local query embedding]
-    QEMB --> DENSE[Exact cosine top-k]
-    DB --> DENSE
-    DENSE --> Results[Source pages and similarity]
-    EVAL[Golden evaluation runner] --> API
-    EVAL --> DB
+    Q[Research question] --> E[Local BGE query embedding]
+    Q --> F[PostgreSQL full-text search]
+    Q --> I[Technical identifier extraction]
+    E --> D[Exact pgvector top-k]
+    D --> RRF[Reciprocal Rank Fusion]
+    F --> RRF
+    I --> RRF
+    RRF --> CTX[Ranked evidence chunks]
+    CTX --> LLM[LiteLLM configured provider/model]
+    LLM --> ANS[Grounded answer with C1... citations]
+    ANS --> CV[Structural citation-marker check]
+    CV --> OUT[Answer + source metadata + token/cost telemetry]
 ```
 
-## Dense RAG baseline
+## Dense baseline
 
-1. Upload a text PDF (20 MiB maximum).
-2. Extract text page by page; scanned and encrypted PDFs are rejected.
-3. Split pages into 350-word chunks with a 50-word overlap. Chunks never cross page boundaries.
-4. Embed with `BAAI/bge-base-en-v1.5` through FastEmbed/ONNX Runtime (768 dimensions).
-5. Store chunk text, PDF page, paper metadata, source checksum and embedding in PostgreSQL.
-6. Embed the query locally and retrieve exact top-k by cosine distance.
-7. Return chunk IDs, paper ID, title, source URL, page and similarity.
+1. Extract PDF text page by page.
+2. Chunk within pages while preserving PDF page provenance.
+3. Embed using local `BAAI/bge-base-en-v1.5` (768 dimensions).
+4. Store vectors and metadata in PostgreSQL.
+5. Embed the query and retrieve exact cosine top-k.
 
-This stage is a retrieval baseline, not yet a complete generative RAG answer pipeline. Answer faithfulness and generation cost are intentionally unreported.
+No approximate HNSW index is used in the baseline.
 
-## Upgrade policy
+## Hybrid retrieval
 
-Every new retrieval mode is an experiment against the same frozen dataset and corpus snapshot. Report retrieval metrics separately from answer metrics. Store code commit, model IDs, dataset version, corpus version and configuration with every run.
+Hybrid retrieval runs three independent candidate channels:
+
+- Dense: pgvector cosine similarity.
+- Lexical: PostgreSQL `websearch_to_tsquery('simple', ...)` against the generated `tsvector` and GIN index.
+- Identifier: exact, case-insensitive substring matching for acronym, mixed-case, versioned and hyphenated identifiers extracted from the query.
+
+Ranks are fused with Reciprocal Rank Fusion:
+
+`RRF(d) = Σ 1 / (k + rank_channel(d))`
+
+The default RRF constant is 60. The response preserves each channel rank for debugging. This is not BM25; PostgreSQL FTS is a lexical ranker based on `ts_rank_cd`.
+
+## Answer generation and evaluation
+
+LiteLLM is used as a provider-call adapter. The model ID is configured with `LLM_MODEL`; API keys are read from environment variables. Retrieved documents are treated as untrusted data. The answer prompt requests citation IDs assigned to retrieved chunks.
+
+The citation verifier checks that citation markers refer to retrieved context IDs. This is structural validation only; it does not prove semantic entailment. DeepEval separately scores contextual relevancy, faithfulness and answer relevancy using a configurable judge model.
+
+## Deliberate boundaries
+
+- The benchmark must be curated and cited from actual PDFs; it is not generated from model memory.
+- Unanswerable-case refusal evaluation is a separate metric to add.
+- Semantic caching, Neo4j GraphRAG and cross-encoder reranking are not enabled until their ablations are run.
+- Model costs are reported only when LiteLLM has pricing metadata; unknown costs remain null.

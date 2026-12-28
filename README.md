@@ -2,11 +2,19 @@
 
 **An evaluation-driven research knowledge platform built incrementally from Dense RAG to Hybrid Retrieval and GraphRAG.**
 
-GraphMind answers questions over AI/ML research papers with traceable evidence. Every retrieval or infrastructure upgrade is measured against a fixed, source-grounded evaluation dataset.
+GraphMind answers questions over AI/ML research papers with traceable evidence. Every retrieval or infrastructure upgrade is compared against a fixed, source-grounded evaluation dataset.
 
-## Current status
+## Current implementation
 
-**Stage 2 — Dense RAG baseline is being implemented.** The repository has independent backend/frontend applications, local Docker infrastructure, PDF ingestion, local BGE embeddings, exact pgvector retrieval and a benchmark runner. The golden benchmark remains empty until questions and citations are verified against downloaded source PDFs. No retrieval-quality results are claimed yet.
+- Local PDF ingestion with page provenance and bounded file/page/text sizes.
+- Local BGE-base embeddings through FastEmbed.
+- Dense exact-cosine retrieval using PostgreSQL/pgvector.
+- Hybrid retrieval using pgvector + PostgreSQL full-text search + exact identifier matching, fused by Reciprocal Rank Fusion (RRF).
+- Grounded answer generation through LiteLLM with configurable provider/model.
+- Structural citation-marker validation.
+- DeepEval evaluation harness using contextual relevancy, faithfulness and answer relevancy.
+
+The golden benchmark is intentionally empty until questions and citations are verified against the source PDFs. No retrieval or answer-quality results are claimed yet.
 
 ## Repository layout
 
@@ -14,23 +22,24 @@ GraphMind answers questions over AI/ML research papers with traceable evidence. 
 GRAPHMIND/
 ├── backend/
 │   ├── app/
-│   │   ├── api/routes/      # health, document upload, dense search
-│   │   ├── core/             # configuration
-│   │   ├── db/               # PostgreSQL pool
-│   │   ├── ingestion/        # PDF extraction and page-aware chunking
-│   │   ├── embeddings/       # Local BGE embeddings
-│   │   └── retrieval/        # Exact dense retrieval
+│   │   ├── api/routes/       # health, documents, search, answers
+│   │   ├── core/              # configuration
+│   │   ├── db/                # PostgreSQL pool and pgvector codec
+│   │   ├── ingestion/         # PDF extraction and page-aware chunking
+│   │   ├── embeddings/        # Local BGE embeddings
+│   │   ├── retrieval/         # Dense and Hybrid RAG (RRF)
+│   │   └── generation/        # LiteLLM grounded answer generation
 │   ├── tests/
 │   ├── Dockerfile
 │   └── pyproject.toml
-├── frontend/                 # Independent Next.js + TypeScript app
+├── frontend/                  # Independent Next.js + TypeScript app
 ├── eval/
-│   ├── golden_set.json       # Source-verified benchmark cases
-│   ├── papers.json           # Candidate arXiv IDs to review
+│   ├── golden_set.json        # Source-verified benchmark cases
+│   ├── papers.json            # Candidate arXiv IDs to review
 │   ├── schemas/
-│   └── scripts/              # Dataset validation, paper download, dense eval
-├── data/papers/              # Local PDFs; git-ignored
-├── infra/postgres/init/      # Database initialization
+│   └── scripts/               # Dataset validation, retrieval and DeepEval
+├── data/papers/               # Local PDFs; git-ignored
+├── infra/postgres/init/
 ├── docs/
 ├── .github/workflows/ci.yml
 ├── docker-compose.yml
@@ -39,11 +48,12 @@ GRAPHMIND/
 
 ## Local setup
 
-Requirements: Docker with Compose, Git, Python 3.11+ and Node.js 22+ for host-side evaluation and frontend development.
+Requirements: Docker with Compose, Git, Python 3.11+ and Node.js 22+ for host-side evaluation.
 
 ```powershell
 git pull origin main
 Copy-Item .env.example .env
+# Edit .env and set LLM_MODEL, DEEPEVAL_JUDGE_MODEL and provider API keys.
 docker compose up --build -d
 docker compose ps
 ```
@@ -53,35 +63,69 @@ Services:
 - FastAPI: http://localhost:8000/docs
 - PostgreSQL: localhost:55433
 
-The first request that uses embeddings downloads BGE-base into a persistent Docker volume. This is a one-time model download per volume. PDF uploads are limited to 20 MiB; encrypted and scanned PDFs are not supported.
+The first embedding request downloads BGE-base into a persistent Docker volume. PDF uploads are limited to 20 MiB; encrypted and scanned PDFs are unsupported.
 
-## Next steps
-
-```powershell
-make install-dev
-make download-papers
-make eval-check
-```
-
-Review the downloaded papers and curate the 30 questions in `eval/golden_set.json`. Then run:
+## Install evaluation tools
 
 ```powershell
-make dense-eval
+py -m pip install -e "backend[dev]"
+py -m pip install -r eval/requirements.txt
 ```
 
-The evaluation command requires the backend running, source-grounded answerable cases in the golden set, and at least one ingested paper. It records Recall@5, MRR, nDCG@5 and warm retrieval P95 in PostgreSQL. It does not report generation faithfulness or LLM cost because answer generation is not yet part of this retrieval-only baseline.
+## Ingest papers
+
+Download candidate papers (the manifest is a candidate list, not a verified corpus):
+
+```powershell
+py eval/scripts/download_candidate_papers.py
+```
+
+Review each downloaded PDF under `data/papers/`, then upload through Swagger at `/docs` using `POST /v1/documents/upload`.
+
+## Retrieval and answer endpoints
+
+- `POST /v1/search/dense`: dense exact-cosine baseline.
+- `POST /v1/search/hybrid`: dense + PostgreSQL FTS + exact identifier retrieval, fused with RRF.
+- `POST /v1/answers`: Dense or Hybrid retrieval followed by grounded answer generation through LiteLLM.
+
+Example answer request:
+
+```json
+{
+  "question": "What rank values were tested in LoRA?",
+  "retrieval_mode": "hybrid",
+  "top_k": 5,
+  "candidate_k": 20
+}
+```
+
+## Evaluation
+
+First curate the 30 source-grounded questions in `eval/golden_set.json`. Then run retrieval comparison:
+
+```powershell
+py eval/scripts/compare_retrieval.py --mode both
+```
+
+Run DeepEval answer-quality evaluation (default five development cases to control judge cost):
+
+```powershell
+py eval/scripts/evaluate_answers.py --retrieval hybrid --split development --max-cases 5
+```
+
+DeepEval measures contextual relevancy, faithfulness and answer relevancy. The evaluator records answer-generation cost when LiteLLM can identify model pricing and separately tracks known judge costs. Unknown pricing is reported as null. Do not use held-out cases for tuning.
 
 ## Measurement policy
 
-Every experiment records dataset version, corpus fingerprint, embedding model, retrieval configuration, metrics, Git commit and timestamp. Never compare runs if the corpus or dataset changed without recording it. Never present target metrics as achieved results.
+Every experiment records dataset version, corpus fingerprint, embedding model, retrieval configuration and Git commit. Compare Dense, Hybrid and later GraphRAG using identical questions and corpus snapshots. Never present targets as achieved results.
 
-## Planned stages
+## Roadmap
 
-1. Foundation and golden evaluation set.
+1. Foundation and source-grounded golden evaluation set.
 2. Dense RAG baseline.
-3. Hybrid retrieval and measured reranking.
+3. Hybrid retrieval with RRF and DeepEval answer evaluation.
 4. Neo4j GraphRAG for demonstrated multi-hop gaps.
-5. Multi-provider gateway, guardrails, caching and cost governance.
+5. Multi-provider routing, guardrails, caching and cost governance.
 6. Evaluation UI, observability and deployment.
 
 See [docs/architecture.md](docs/architecture.md) and [docs/roadmap.md](docs/roadmap.md).
