@@ -32,18 +32,18 @@ class FakeHybridConnection:
                 {"chunk_id": "b", "document_id": "doc-b", "content": "other content",
                  "title": "Paper B", "arxiv_id": "2", "page_number": 2, "similarity": 0.8},
             ]
+        if "WITH requested AS" in query:
+            return [
+                {"chunk_id": "c", "document_id": "doc-c", "content": "contains QLoRA",
+                 "title": "Paper C", "arxiv_id": "3", "page_number": 3,
+                 "title_match_count": 1, "body_match_count": 1},
+            ]
         if "websearch_to_tsquery" in query:
             return [
                 {"chunk_id": "c", "document_id": "doc-c", "content": "keyword content",
                  "title": "Paper C", "arxiv_id": "3", "page_number": 3, "lexical_score": 0.6},
                 {"chunk_id": "b", "document_id": "doc-b", "content": "other content",
                  "title": "Paper B", "arxiv_id": "2", "page_number": 2, "lexical_score": 0.5},
-            ]
-        if "WITH requested AS" in query:
-            return [
-                {"chunk_id": "c", "document_id": "doc-c", "content": "contains QLoRA",
-                 "title": "Paper C", "arxiv_id": "3", "page_number": 3,
-                 "title_match_count": 1, "body_match_count": 1},
             ]
         return []
 
