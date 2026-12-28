@@ -12,7 +12,7 @@ export function GraphPanel(props: {
   message: string;
   onRebuild: () => void;
 }) {
-  const graphAvailable = props.overview?.graph_available === true;
+  const graphAvailable = props.overview?.graph_available === true && props.graphStatus !== null;
   const graphChunks = props.graphStatus?.chunks_indexed ?? 0;
   const corpusChunks = props.overview?.corpus.chunks ?? 0;
   const indexLooksStale = graphAvailable && graphChunks !== corpusChunks;
