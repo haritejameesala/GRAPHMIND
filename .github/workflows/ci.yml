@@ -23,7 +23,7 @@ jobs:
       - name: Install backend and development dependencies
         run: pip install -e "./backend[dev]"
       - name: Ruff
-        run: ruff check backend/app backend/tests
+        run: ruff check backend/app backend/tests eval/scripts
       - name: Pytest
         run: cd backend && pytest -q
       - name: Validate golden dataset structure

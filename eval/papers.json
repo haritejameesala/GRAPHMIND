@@ -1,0 +1,20 @@
+{
+  "manifest_version": "0.1.0",
+  "status": "candidate_ids_pending_pdf_review",
+  "notice": "These arXiv identifiers are candidate sources only. Verify title, version, page numbering, licensing and relevance against each downloaded PDF before using it as benchmark ground truth.",
+  "papers": [
+    {"arxiv_id": "2106.09685", "topic": "Low-rank adaptation"},
+    {"arxiv_id": "2305.14314", "topic": "Quantized low-rank adaptation"},
+    {"arxiv_id": "2402.09353", "topic": "Weight-decomposed low-rank adaptation"},
+    {"arxiv_id": "2304.08485", "topic": "Visual instruction tuning"},
+    {"arxiv_id": "2310.03744", "topic": "Improved visual instruction tuning"},
+    {"arxiv_id": "2407.07726", "topic": "Vision-language model"},
+    {"arxiv_id": "2204.14198", "topic": "Few-shot visual-language model"},
+    {"arxiv_id": "2301.12597", "topic": "Vision-language pretraining"},
+    {"arxiv_id": "2305.06500", "topic": "Instruction-following vision-language model"},
+    {"arxiv_id": "2304.10592", "topic": "Multimodal conversational model"},
+    {"arxiv_id": "2307.06281", "topic": "Multimodal model benchmark"},
+    {"arxiv_id": "2311.16502", "topic": "Multidisciplinary multimodal benchmark"},
+    {"arxiv_id": "1612.00837", "topic": "Visual question answering dataset"}
+  ]
+}

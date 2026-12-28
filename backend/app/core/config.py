@@ -6,6 +6,8 @@ class Settings(BaseSettings):
     app_env: str = "local"
     log_level: str = "INFO"
     database_url: str | None = None
+    embedding_model: str = "BAAI/bge-base-en-v1.5"
+    embedding_cache_path: str = "/models"
 
     model_config = SettingsConfigDict(
         env_file=None,

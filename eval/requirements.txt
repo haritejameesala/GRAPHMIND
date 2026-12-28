@@ -1,0 +1,2 @@
+# Install backend extras first: pip install -e "./backend[dev]"
+python-dotenv>=1.0,<2.0

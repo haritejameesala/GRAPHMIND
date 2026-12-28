@@ -25,6 +25,10 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-graphmind}:${POSTGRES_PASSWORD:-graphmind_local_only}@db:5432/${POSTGRES_DB:-graphmind}
       APP_ENV: ${APP_ENV:-local}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      EMBEDDING_MODEL: BAAI/bge-base-en-v1.5
+      EMBEDDING_CACHE_PATH: /models
+    volumes:
+      - embedding_models:/models
     ports:
       - "8000:8000"
     depends_on:
@@ -53,3 +57,4 @@ services:
 
 volumes:
   postgres_data:
+  embedding_models:

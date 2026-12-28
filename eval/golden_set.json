@@ -8,5 +8,9 @@
     "multi_hop": 15,
     "unanswerable": 5
   },
+  "target_split_distribution": {
+    "development": 24,
+    "held_out": 6
+  },
   "cases": []
 }

@@ -6,20 +6,21 @@
 - Run PostgreSQL 16 with pgvector through Docker Compose.
 - Create document, chunk and evaluation-run tables.
 - Define and validate the golden dataset format.
-- Add API health endpoints, tests, Ruff and GitHub Actions.
+- Add health endpoints, tests, Ruff and GitHub Actions.
 
 **Exit evidence:** fresh-clone setup works; containers become healthy; CI passes; benchmark schema validates. Curate 30 source-grounded cases before tuning retrieval.
 
 ## Stage 2 — Dense RAG baseline
 
-- Curate 15–20 permitted AI/ML research papers.
-- Extract PDF text with page provenance and structural chunking.
-- Generate 768-dimensional BGE-base embeddings locally.
-- Store vectors in pgvector and implement exact cosine top-k retrieval.
-- Add cited answer generation behind a small provider interface.
-- Record Recall@5, MRR, nDCG, answer faithfulness/citation support, P50/P95 latency and cost/query.
+- Upload text PDFs with a 20 MiB limit; scanned/encrypted PDFs and OCR are out of scope.
+- Extract text page by page with source-page provenance.
+- Chunk within page boundaries (350 words, 50-word overlap).
+- Generate 768-dimensional BGE-base embeddings locally using FastEmbed/ONNX Runtime.
+- Store vectors in pgvector and run exact cosine top-k retrieval (no HNSW in the baseline).
+- Expose upload and dense-search APIs.
+- Evaluate Recall@5, MRR, nDCG@5 and warm retrieval P95 latency against source-page labels.
 
-**Exit evidence:** reproducible baseline report tied to a commit, dataset version and corpus snapshot.
+**Exit evidence:** reproducible baseline report tied to commit, dataset version and corpus snapshot. Answer faithfulness and generation cost remain unmeasured until answer generation is added.
 
 ## Stage 3 — Hybrid retrieval and GraphRAG
 

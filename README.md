@@ -2,111 +2,89 @@
 
 **An evaluation-driven research knowledge platform built incrementally from Dense RAG to Hybrid Retrieval and GraphRAG.**
 
-GraphMind answers questions over AI/ML research papers with traceable evidence. The project is built around one rule: every retrieval or infrastructure upgrade must be measured against a fixed golden evaluation set.
+GraphMind answers questions over AI/ML research papers with traceable evidence. Every retrieval or infrastructure upgrade is measured against a fixed, source-grounded evaluation dataset.
 
 ## Current status
 
-**Stage 1 — foundation and evaluation contracts.** The repository is scaffolded. The benchmark schema is in place, but the golden set is intentionally unpopulated until each question has been checked against the source papers. No retrieval-quality results are claimed yet.
+**Stage 2 — Dense RAG baseline is being implemented.** The repository has independent backend/frontend applications, local Docker infrastructure, PDF ingestion, local BGE embeddings, exact pgvector retrieval and a benchmark runner. The golden benchmark remains empty until questions and citations are verified against downloaded source PDFs. No retrieval-quality results are claimed yet.
 
 ## Repository layout
 
 ```text
 GRAPHMIND/
-├── backend/                 # FastAPI application and Python tests
+├── backend/
 │   ├── app/
-│   │   ├── api/routes/      # HTTP endpoints
-│   │   ├── core/            # Configuration and shared settings
-│   │   └── db/              # Database connectivity
+│   │   ├── api/routes/      # health, document upload, dense search
+│   │   ├── core/             # configuration
+│   │   ├── db/               # PostgreSQL pool
+│   │   ├── ingestion/        # PDF extraction and page-aware chunking
+│   │   ├── embeddings/       # Local BGE embeddings
+│   │   └── retrieval/        # Exact dense retrieval
 │   ├── tests/
 │   ├── Dockerfile
 │   └── pyproject.toml
-├── frontend/                # Independent Next.js + TypeScript application
-│   ├── app/
-│   ├── Dockerfile
-│   └── package.json
-├── eval/                    # Golden questions, schemas and benchmark tools
-│   ├── golden_set.json
+├── frontend/                 # Independent Next.js + TypeScript app
+├── eval/
+│   ├── golden_set.json       # Source-verified benchmark cases
+│   ├── papers.json           # Candidate arXiv IDs to review
 │   ├── schemas/
-│   └── scripts/
-├── infra/                   # Local infrastructure configuration
-│   └── postgres/init/       # Database extensions and initial schema
-├── docs/                    # Architecture, decisions and build stages
-├── .github/workflows/       # CI checks
+│   └── scripts/              # Dataset validation, paper download, dense eval
+├── data/papers/              # Local PDFs; git-ignored
+├── infra/postgres/init/      # Database initialization
+├── docs/
+├── .github/workflows/ci.yml
 ├── docker-compose.yml
-├── .env.example
-├── Makefile
-└── README.md
+└── Makefile
 ```
 
-### Folder ownership
+## Local setup
 
-- **backend:** all API, database, ingestion, embedding, retrieval and generation logic. The frontend never connects directly to the database.
-- **frontend:** presentation and user interaction. It communicates with FastAPI over HTTP.
-- **eval:** source-grounded golden questions, evaluation schemas, runners and experiment reports.
-- **infra:** Docker and database initialization. Future hosted infrastructure belongs here.
-- **docs:** architecture decisions, data contracts and milestone documentation.
+Requirements: Docker with Compose, Git, Python 3.11+ and Node.js 22+ for host-side evaluation and frontend development.
 
-## Run locally
-
-Requirements: Docker with the Compose plugin, Git, Python 3.11+ and Node.js 22+ for local development checks.
-
-```bash
-cp .env.example .env
-docker compose up --build
+```powershell
+git pull origin main
+Copy-Item .env.example .env
+docker compose up --build -d
+docker compose ps
 ```
 
 Services:
 - Frontend: http://localhost:3001
-- FastAPI: http://localhost:8000
-- API docs: http://localhost:8000/docs
-- PostgreSQL: localhost:55433 (container port 5432)
+- FastAPI: http://localhost:8000/docs
+- PostgreSQL: localhost:55433
 
-The non-default host port avoids conflicting with an existing local PostgreSQL instance. The database credentials are for local development only.
+The first request that uses embeddings downloads BGE-base into a persistent Docker volume. This is a one-time model download per volume. PDF uploads are limited to 20 MiB; encrypted and scanned PDFs are not supported.
 
-## Local development commands
+## Next steps
 
-Install Python development dependencies once:
-
-```bash
+```powershell
 make install-dev
+make download-papers
+make eval-check
 ```
 
-Then:
+Review the downloaded papers and curate the 30 questions in `eval/golden_set.json`. Then run:
 
-```bash
-make up          # Build and start local containers
-make down        # Stop containers (preserve database volume)
-make logs        # Follow service logs
-make ps          # Show service status
-make test        # Run backend tests
-make lint        # Run Ruff
-make eval-check  # Validate golden-set structure
-make clean       # Stop containers and DELETE the local database volume
+```powershell
+make dense-eval
 ```
+
+The evaluation command requires the backend running, source-grounded answerable cases in the golden set, and at least one ingested paper. It records Recall@5, MRR, nDCG@5 and warm retrieval P95 in PostgreSQL. It does not report generation faithfulness or LLM cost because answer generation is not yet part of this retrieval-only baseline.
 
 ## Measurement policy
 
-Every experiment records:
-- Dataset version and question IDs
-- Corpus snapshot and embedding model/version
-- Retrieval configuration (top-k, filters, fusion and reranking)
-- Recall@k, MRR and nDCG where labels exist
-- Answer correctness, faithfulness and citation support
-- P50/P95 latency and token/inference cost when applicable
-- Git commit, environment and run timestamp
-
-Do not compare experiments if the corpus, dataset, model, or evaluation protocol changed without recording that change. Never report an unmeasured target as an achieved result.
+Every experiment records dataset version, corpus fingerprint, embedding model, retrieval configuration, metrics, Git commit and timestamp. Never compare runs if the corpus or dataset changed without recording it. Never present target metrics as achieved results.
 
 ## Planned stages
 
-1. **Foundation + golden evaluation set:** repository structure, local Docker, schema, paper corpus and source-grounded questions.
-2. **Dense RAG baseline:** PDF extraction, chunking, local embeddings, pgvector retrieval and cited answers.
-3. **Hybrid retrieval:** lexical/identifier search, RRF and measured reranking.
-4. **GraphRAG:** provenance-aware entities and relations in Neo4j; add only where graph traversal improves multi-hop questions.
-5. **LLM gateway and controls:** LiteLLM adapter, routing, fallback, guardrails, exact caching and cost attribution.
-6. **Evaluation UI and deployment:** benchmark console, traces, CI regression gate and deployment.
+1. Foundation and golden evaluation set.
+2. Dense RAG baseline.
+3. Hybrid retrieval and measured reranking.
+4. Neo4j GraphRAG for demonstrated multi-hop gaps.
+5. Multi-provider gateway, guardrails, caching and cost governance.
+6. Evaluation UI, observability and deployment.
 
-See [docs/roadmap.md](docs/roadmap.md) and [docs/architecture.md](docs/architecture.md).
+See [docs/architecture.md](docs/architecture.md) and [docs/roadmap.md](docs/roadmap.md).
 
 ## License
 

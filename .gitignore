@@ -18,6 +18,8 @@ out/
 npm-debug.log*
 data/raw/
 data/processed/
+data/papers/
+!data/papers/.gitkeep
 eval/results/
 *.log
 .vscode/

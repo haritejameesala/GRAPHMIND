@@ -3,14 +3,17 @@
   "title": "GraphMind Golden Evaluation Case",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "category", "question", "answerable", "expected_answer", "expected_claims", "source_refs"],
+  "required": [
+    "id", "category", "question", "answerable", "expected_answer",
+    "expected_claims", "source_refs", "expected_behavior", "split"
+  ],
   "properties": {
     "id": { "type": "string", "minLength": 1 },
     "category": { "type": "string", "enum": ["single_hop", "multi_hop", "unanswerable"] },
     "question": { "type": "string", "minLength": 10 },
     "answerable": { "type": "boolean" },
     "expected_answer": { "type": ["string", "null"] },
-    "expected_claims": { "type": "array", "items": { "type": "string" } },
+    "expected_claims": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "source_refs": {
       "type": "array",
       "items": {
@@ -18,7 +21,7 @@
         "additionalProperties": false,
         "required": ["paper_id", "page", "quote"],
         "properties": {
-          "paper_id": { "type": "string" },
+          "paper_id": { "type": "string", "minLength": 1 },
           "page": { "type": "integer", "minimum": 1 },
           "quote": { "type": "string", "minLength": 8 }
         }
