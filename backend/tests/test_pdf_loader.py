@@ -2,6 +2,7 @@ from io import BytesIO
 
 import pytest
 from pypdf import PdfWriter
+from pypdf.errors import PdfReadError
 
 from app.ingestion.pdf_loader import extract_pdf_pages
 
@@ -17,5 +18,5 @@ def test_empty_pdf_page_is_rejected_as_non_extractable() -> None:
 
 
 def test_invalid_pdf_is_rejected() -> None:
-    with pytest.raises(Exception):
+    with pytest.raises(PdfReadError):
         extract_pdf_pages(b"not a pdf")

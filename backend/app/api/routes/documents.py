@@ -17,10 +17,10 @@ ARXIV_ID_PATTERN = re.compile(r"^\d{4}\.\d{4,5}(?:v\d+)?$")
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
 async def upload_pdf(
     request: Request,
-    file: UploadFile = File(...),
-    title: str = Form(..., min_length=2, max_length=300),
-    arxiv_id: str | None = Form(default=None, max_length=40),
-    publication_year: int | None = Form(default=None, ge=1900, le=2100),
+    file: UploadFile = File(...),  # noqa: B008
+    title: str = Form(..., min_length=2, max_length=300),  # noqa: B008
+    arxiv_id: str | None = Form(default=None, max_length=40),  # noqa: B008
+    publication_year: int | None = Form(default=None, ge=1900, le=2100),  # noqa: B008
 ) -> dict[str, object]:
     """Upload a text PDF, chunk by page and store local BGE embeddings."""
     pool = getattr(request.app.state, "db_pool", None)
