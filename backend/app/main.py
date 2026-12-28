@@ -1,0 +1,29 @@
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
+from fastapi import FastAPI
+
+from app.api.routes.health import router as health_router
+from app.core.config import settings
+from app.db.pool import create_database_pool
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    pool = await create_database_pool(settings.database_url)
+    app.state.db_pool = pool
+    try:
+        yield
+    finally:
+        if pool is not None:
+            await pool.close()
+
+
+app = FastAPI(
+    title=settings.app_name,
+    version="0.1.0",
+    description="Evaluation-driven research retrieval API.",
+    lifespan=lifespan,
+)
+
+app.include_router(health_router)

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GraphMind Golden Evaluation Case",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "category", "question", "answerable", "expected_answer", "expected_claims", "source_refs"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "category": { "type": "string", "enum": ["single_hop", "multi_hop", "unanswerable"] },
+    "question": { "type": "string", "minLength": 10 },
+    "answerable": { "type": "boolean" },
+    "expected_answer": { "type": ["string", "null"] },
+    "expected_claims": { "type": "array", "items": { "type": "string" } },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["paper_id", "page", "quote"],
+        "properties": {
+          "paper_id": { "type": "string" },
+          "page": { "type": "integer", "minimum": 1 },
+          "quote": { "type": "string", "minLength": 8 }
+        }
+      }
+    },
+    "expected_behavior": { "type": "string", "enum": ["answer_with_citations", "abstain"] },
+    "split": { "type": "string", "enum": ["development", "held_out"] }
+  }
+}

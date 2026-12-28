@@ -1,0 +1,12 @@
+{
+  "dataset_name": "GraphMind Research QA Golden Set",
+  "dataset_version": "0.1.0-draft",
+  "domain": "AI and machine learning research papers",
+  "status": "awaiting_source_curation",
+  "target_distribution": {
+    "single_hop": 10,
+    "multi_hop": 15,
+    "unanswerable": 5
+  },
+  "cases": []
+}
