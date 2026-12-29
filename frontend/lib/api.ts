@@ -9,9 +9,11 @@ import type {
   DocumentRecord,
 } from "./types";
 
-export const API_BASE = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
-).replace(/\/$/, "");
+// Browser requests stay same-origin. The Next.js route handler forwards the
+// request to FastAPI and attaches the private API key on the server.
+export const API_BASE = "/api/graphmind";
+export const API_DOCS_URL =
+  process.env.NEXT_PUBLIC_API_DOCS_URL || "http://localhost:8000/docs";
 
 async function request<T>(
   path: string,
@@ -25,6 +27,7 @@ async function request<T>(
     const response = await fetch(API_BASE + path, {
       ...init,
       signal: init.signal || controller.signal,
+      cache: "no-store",
     });
 
     if (response.status === 204) {
@@ -73,7 +76,7 @@ async function request<T>(
       throw new Error("The request timed out. The first local embedding-model load can take longer; retry after the model is ready.");
     }
     if (error instanceof TypeError) {
-      throw new Error("Cannot reach the GraphMind API at " + API_BASE + ". Check that the backend is running and the browser can access this address.");
+      throw new Error("Cannot reach the GraphMind API proxy. Check that the frontend and backend services are running.");
     }
     throw error;
   } finally {
