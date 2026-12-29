@@ -47,7 +47,7 @@ GRAPHMIND/
 │   └── tests/
 ├── frontend/                 # Next.js + TypeScript research workspace
 ├── eval/                     # golden set, retrieval metrics and DeepEval
-├── infra/postgres/init/      # PostgreSQL extensions and schema
+├── backend/app/db/migrations/ # Versioned PostgreSQL schema migrations
 ├── docs/
 ├── docker-compose.yml
 └── Makefile
@@ -64,9 +64,11 @@ git pull origin main
 cp .env.example .env
 ```
 
-2. Set `LLM_MODEL` and the corresponding provider key only when you want to generate answers. Supported LiteLLM model prefixes depend on the configured provider; examples include `gemini/...` and `xai/...`.
+2. Keep the local-only values for `API_AUTH_TOKEN`, `WORKSPACE_USERNAME` and `WORKSPACE_PASSWORD` for local testing. Replace them with strong, unique values before deployment. The browser talks to a same-origin Next.js proxy; the proxy adds the backend API key on the server, so that key is not shipped to browser JavaScript.
 
-3. Start the stack:
+3. Set `LLM_MODEL` and the corresponding provider key only when you want to generate answers. Supported LiteLLM model prefixes depend on the configured provider; examples include `gemini/...` and `xai/...`.
+
+4. Start the stack:
 
 ```bash
 docker compose up --build -d
@@ -109,7 +111,9 @@ python -m pip check
 
 Open http://localhost:3001 and use **Corpus → Upload a research paper**, or use Swagger `POST /v1/documents/upload`. The endpoint accepts text-based PDFs up to 50 MiB and preserves the original PDF page number on each chunk. Scanned PDFs requiring OCR are not supported.
 
-The API checks PDF SHA-256 values to avoid ingesting the same binary twice. Adding papers does not automatically rebuild the Neo4j index; use **Knowledge graph → Rebuild graph index** after ingestion.
+The API checks PDF SHA-256 values to avoid ingesting the same binary twice. The backend applies versioned SQL migrations during startup, so local Compose and separately deployed PostgreSQL instances use the same schema. Adding papers does not automatically rebuild the Neo4j index; use **Knowledge graph → Rebuild graph index** after ingestion.
+
+The local workspace uses HTTP Basic Authentication with the credentials in `.env`. FastAPI's `/v1/*` routes require `X-GraphMind-API-Key`; the Next.js server proxy attaches it. Health checks and read-only Swagger documentation are accessible separately.
 
 ## API surface
 
@@ -183,7 +187,7 @@ Set `GEMINI_API_KEY` and `DEEPEVAL_JUDGE_MODEL` in the project `.env` for the Ge
 
 The Next.js workspace calls every public API route: liveness/readiness, corpus listing and upload, Dense/Hybrid/Graph retrieval, cited answer generation, graph status/reindex, and persisted evaluation history. The typed client is in `frontend/lib/api.ts`, response contracts are in `frontend/lib/types.ts`, and each workspace view is a focused component under `frontend/components/`. See [the API reference](docs/api-reference.md) for request fields, limits, response behavior and screen-to-endpoint mapping.
 
-The global service indicator checks both API liveness and PostgreSQL readiness. Neo4j availability is shown separately because graph retrieval is optional to the core API.
+The global service indicator checks both API liveness and PostgreSQL readiness. Neo4j availability is shown separately because graph retrieval is optional to the core API. In production, HTTP Basic Authentication protects the workspace and the backend requires a server-held API token for every `/v1/*` request.
 
 ## Development commands
 
@@ -204,7 +208,7 @@ make down
 3. Evaluate cross-encoder reranking as an independent ablation.
 4. Improve graph extraction to typed entities and source-grounded relations; compare graph-assisted retrieval on multi-hop cases.
 5. Add policy-based provider routing, caching, guardrails and OpenTelemetry.
-6. Improve experiment visualization and deployment.
+6. Improve experiment visualization, deployment observability and multi-user access control.
 
 ## License
 
