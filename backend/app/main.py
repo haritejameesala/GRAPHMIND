@@ -1,9 +1,12 @@
+import asyncio
 import logging
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from neo4j import AsyncGraphDatabase
 
 from app.api.routes.answers import router as answers_router
@@ -20,32 +23,45 @@ logging.basicConfig(
     level=getattr(logging, settings.log_level.upper(), logging.INFO),
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
-
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    if settings.app_env.lower() == "production" and not settings.api_auth_token:
+        raise RuntimeError("API_AUTH_TOKEN must be configured in production")
+
     pool = await create_database_pool(settings.database_url)
     app.state.db_pool = pool
-    if pool is not None:
-        logger.info("PostgreSQL connection pool initialized")
     app.state.neo4j_driver = None
     app.state.graph_database = settings.neo4j_database
+    if pool is not None:
+        logger.info("PostgreSQL pool and schema migrations are ready")
 
     if settings.neo4j_uri and settings.neo4j_password:
         driver = AsyncGraphDatabase.driver(
             settings.neo4j_uri,
             auth=(settings.neo4j_username, settings.neo4j_password),
+            max_connection_pool_size=20,
+            connection_timeout=10,
         )
-        try:
-            await driver.verify_connectivity()
-            await initialize_graph(driver, settings.neo4j_database)
-            app.state.neo4j_driver = driver
-            logger.info("Connected to Neo4j graph service")
-        except Exception:
-            logger.exception("Neo4j is unavailable; graph routes will return 503")
-            await driver.close()
+        for attempt in range(1, 11):
+            try:
+                await driver.verify_connectivity()
+                await initialize_graph(driver, settings.neo4j_database)
+                app.state.neo4j_driver = driver
+                logger.info("Connected to Neo4j graph service")
+                break
+            except Exception:
+                if attempt == 10:
+                    logger.exception("Neo4j is unavailable; graph routes will return 503")
+                    await driver.close()
+                else:
+                    logger.warning(
+                        "Waiting for Neo4j (%s/10)", attempt,
+                        exc_info=True,
+                    )
+                    await asyncio.sleep(3)
 
     try:
         yield
@@ -68,8 +84,28 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "X-GraphMind-API-Key"],
 )
+
+
+@app.middleware("http")
+async def protect_api_routes(request: Request, call_next):
+    if request.url.path.startswith("/v1/") and request.method != "OPTIONS":
+        if settings.app_env.lower() == "production" and not settings.api_auth_token:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Backend API authentication is not configured"},
+            )
+        if settings.api_auth_token:
+            supplied = request.headers.get("X-GraphMind-API-Key", "")
+            if not secrets.compare_digest(supplied, settings.api_auth_token):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "A valid GraphMind API key is required"},
+                )
+
+    return await call_next(request)
+
 
 app.include_router(health_router)
 app.include_router(documents_router)
