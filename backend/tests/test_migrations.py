@@ -50,5 +50,8 @@ def test_migrations_are_applied_once_and_in_filename_order() -> None:
 
     assert first == ["001_initial_schema"]
     assert second == []
-    assert any("CREATE TABLE IF NOT EXISTS documents" in sql for sql in pool.connection.executed_sql)
+    assert any(
+        "CREATE TABLE IF NOT EXISTS documents" in sql
+        for sql in pool.connection.executed_sql
+    )
     assert "001_initial_schema" in pool.connection.applied_versions
