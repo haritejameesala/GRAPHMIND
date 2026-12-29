@@ -1,8 +1,8 @@
 # GraphMind API reference
 
-The FastAPI service is the contract between the Next.js workspace and the retrieval backend. Interactive Swagger documentation is available at `http://localhost:8000/docs` when the local stack is running.
+The FastAPI service is the contract between the Next.js workspace and the retrieval backend. Browser calls use the same-origin Next.js proxy at `/api/graphmind/*`; the server proxy adds `X-GraphMind-API-Key` before forwarding to FastAPI. Interactive Swagger documentation is available at `http://localhost:8000/docs` when the local stack is running.
 
-All request and response bodies use JSON unless the endpoint is marked as a multipart PDF upload. IDs are returned as strings. Validation errors use HTTP 422; unavailable dependencies generally return HTTP 503.
+All request and response bodies use JSON unless the endpoint is marked as a multipart PDF upload. IDs are returned as strings. Validation errors use HTTP 422; unavailable dependencies generally return HTTP 503. In production, `/v1/*` routes require the backend API key. Health endpoints and Swagger documentation are not covered by that API-key check.
 
 ## Health
 
@@ -105,4 +105,4 @@ The frontend API client is centralized in `frontend/lib/api.ts`; shared response
 | Knowledge graph | `GET /v1/graph/status`, `POST /v1/graph/reindex` |
 | Experiments | `GET /v1/metrics/overview` |
 
-There is no authentication or authorization layer in this local research workspace yet. Do not expose the API or Neo4j Browser publicly without adding authentication, authorization, rate limits and deployment-specific secret management.
+The deployed single-workspace UI is protected by HTTP Basic Authentication. The frontend proxy holds the API key server-side; browser JavaScript never receives it. FastAPI rejects unauthenticated `/v1/*` requests. Neo4j should remain private and should not receive a public domain. This is a single-workspace access gate, not multi-user accounts or per-user document authorization.
