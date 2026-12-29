@@ -8,7 +8,7 @@ import { ExperimentsPanel } from "../components/experiments-panel";
 import { GraphPanel } from "../components/graph-panel";
 import { OverviewPanel } from "../components/overview-panel";
 import { ResearchPanel } from "../components/research-panel";
-import { API_BASE, graphmindApi } from "../lib/api";
+import { API_BASE, API_DOCS_URL, graphmindApi } from "../lib/api";
 import type {
   AnswerResponse,
   DocumentRecord,
@@ -296,7 +296,7 @@ export default function Home() {
             </span>
           </div>
           <div className="sidebar-footnote">Local-first research workspace</div>
-          <a className="docs-link" href={API_BASE + "/docs"} target="_blank" rel="noreferrer">
+          <a className="docs-link" href={API_DOCS_URL} target="_blank" rel="noreferrer">
             API documentation <span>↗</span>
           </a>
         </div>
