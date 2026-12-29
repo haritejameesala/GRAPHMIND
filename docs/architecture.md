@@ -2,9 +2,9 @@
 
 ## System boundaries
 
-- **Frontend:** Next.js UI for questions, search, corpus ingestion, graph index management and experiment history.
+- **Frontend:** Next.js UI for questions, search, corpus ingestion, graph index management and experiment history. A same-origin route handler forwards API calls to FastAPI and adds a server-only API key.
 - **Backend:** FastAPI request validation, retrieval orchestration, answer generation, document ingestion and metrics.
-- **PostgreSQL + pgvector:** Source of truth for documents, page-aware chunks, embeddings and evaluation runs.
+- **PostgreSQL + pgvector:** Source of truth for documents, page-aware chunks, embeddings and evaluation runs. Versioned SQL migrations are applied by the backend at startup.
 - **Neo4j:** Derived graph index. PostgreSQL remains canonical; Neo4j can be rebuilt from its documents and chunks.
 - **Evaluation:** Fixed golden data, retrieval metrics and separate DeepEval answer-quality metrics.
 
@@ -27,6 +27,10 @@ flowchart TD
     EVAL --> RUNS[(eval_runs)]
     API --> RUNS
 ```
+
+## Database lifecycle
+
+The backend ensures the pgvector extension exists before creating the asyncpg pool, then applies ordered SQL migrations under a PostgreSQL advisory transaction lock. Each migration and its version record commit together. The same migration files are used by local Compose and deployed PostgreSQL, so schema creation does not depend on a one-off database-container initialization step.
 
 ## Ingestion
 
@@ -82,11 +86,17 @@ The structural citation verifier checks citation IDs against the retrieved conte
 - `POST /v1/search/dense`, `/hybrid`, `/graph`: evidence retrieval.
 - `POST /v1/answers`: answer generation over the selected retriever.
 - `POST /v1/graph/reindex`: rebuild the Neo4j projection.
-- Next.js calls the API from the browser; CORS is restricted to configured local origins.
+- Browser calls use a same-origin Next.js route handler, which forwards to FastAPI and attaches the private API key. CORS is restricted to configured origins for non-proxied clients.
 
 ## Frontend organization and API contract
 
 The Next.js page coordinates tab selection, workspace state and refresh behavior. Typed network calls live in `frontend/lib/api.ts`; shared API models live in `frontend/lib/types.ts`; screen-specific rendering is split into `frontend/components/`. The service indicator calls both health endpoints, while graph availability and index counts come from the graph and overview routes. The complete screen-to-endpoint mapping is maintained in [the API reference](api-reference.md).
+
+## Access control
+
+In production, FastAPI requires a server-held API token for every `/v1/*` route. The Next.js server-side proxy adds the token; it is never embedded in browser JavaScript. Production frontend requests are protected by HTTP Basic Authentication using `WORKSPACE_USERNAME` and `WORKSPACE_PASSWORD`. Health endpoints and read-only API documentation remain outside the data API key check.
+
+This is a single-workspace access gate, not a multi-user account system or per-user document authorization layer.
 
 ## Deliberate boundaries
 
