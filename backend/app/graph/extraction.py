@@ -5,9 +5,9 @@ import math
 import re
 from typing import Any
 
-from litellm import acompletion
 
 from app.core.config import settings
+from app.llm.routing import acompletion_with_fallback
 
 ALLOWED_ENTITY_TYPES = {
     "MODEL",
@@ -161,9 +161,9 @@ def validate_extraction(payload: Any, passage: str) -> dict[str, Any]:
 
 async def extract_chunk_graph(passage: str, *, model: str | None = None) -> dict[str, Any]:
     selected_model = model or settings.graph_extraction_model or settings.llm_model
-    if not selected_model:
-        raise RuntimeError("GRAPH_EXTRACTION_MODEL or LLM_MODEL must be configured")
-    response = await acompletion(
+    if not selected_model or not settings.llm_fallback_model:
+        raise RuntimeError("A primary model and LLM_FALLBACK_MODEL must be configured")
+    response, _selected_model = await acompletion_with_fallback(
         model=selected_model,
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
