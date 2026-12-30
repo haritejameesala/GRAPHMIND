@@ -267,3 +267,61 @@ textarea:focus-visible {
   .service-indicator { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
   .topbar-actions { gap: 7px; }
 }
+
+/* GraphRAG explorer */
+.graph-explorer { gap: 16px; }
+.graph-health-row, .graph-job-strip, .graph-result-metrics { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.graph-health-row { padding: 4px 0 10px; }
+.graph-health-detail { color: #71808c; font-size: 10px; }
+.graph-search-card { display: grid; gap: 16px; }
+.graph-query-form { display: grid; grid-template-columns: minmax(0, 1fr) 120px auto; align-items: end; gap: 10px; }
+.graph-query-form input, .graph-entity-search { width: 100%; min-height: 43px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: #243240; font: inherit; font-size: 12px; }
+.graph-hop-control { display: grid; gap: 5px; color: #71808c; font-size: 9px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+.graph-hop-control select { min-height: 43px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: #243240; }
+.graph-result-summary { display: grid; gap: 12px; }
+.graph-result-metrics { padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.graph-result-metrics span { color: #7b8995; font-size: 10px; }
+.graph-result-metrics strong { color: #293b4b; font-size: 14px; }
+.graph-evidence-card { display: grid; gap: 9px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: #fbfcfd; }
+.graph-evidence-heading { display: flex; justify-content: space-between; gap: 10px; color: #314353; font-size: 12px; }
+.graph-evidence-heading span { color: #87939d; font-size: 10px; white-space: nowrap; }
+.graph-evidence-card > p { margin: 0; color: #536271; font-size: 11px; line-height: 1.65; }
+.graph-entity-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.graph-entity-tags span { padding: 4px 7px; border: 1px solid #dce5e9; border-radius: 5px; color: #526d6b; background: #f2f7f5; font-size: 9px; }
+.graph-claim-list { display: grid; gap: 8px; }
+.graph-claim { padding: 10px 11px; border-left: 2px solid #7ba18d; background: #f4f7f5; }
+.graph-claim > strong, .graph-detail-claim > strong { color: #354b49; font-size: 10px; line-height: 1.6; }
+.graph-claim > strong span, .graph-detail-claim > strong span { color: #718a7d; font-weight: 650; }
+.graph-claim blockquote { margin: 5px 0; color: #65756f; font-size: 10px; line-height: 1.6; }
+.graph-claim small, .graph-detail-claim small { color: #88948e; font-size: 9px; }
+.graph-no-claim { color: #87939d; font-size: 10px; }
+.graph-evidence-card > a { color: #3c7394; font-size: 10px; text-decoration: none; }
+.graph-job-strip { justify-content: space-between; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.graph-job-strip span { display: inline-flex; gap: 6px; color: #82909c; font-size: 9px; }
+.graph-job-strip strong { color: #394b59; font-size: 11px; }
+.graph-browser-card { display: grid; gap: 13px; }
+.graph-entity-search { max-width: 520px; }
+.graph-browser-layout { display: grid; grid-template-columns: minmax(220px, .82fr) minmax(0, 1.18fr); gap: 14px; min-height: 260px; }
+.graph-entity-list { display: grid; align-content: start; gap: 5px; max-height: 430px; overflow-y: auto; }
+.graph-entity-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; text-align: left; cursor: pointer; }
+.graph-entity-item:hover { border-color: #9db7c4; background: #f8fbfc; }
+.graph-entity-item > span { display: grid; gap: 3px; min-width: 0; }
+.graph-entity-item strong { overflow: hidden; color: #3c4e5c; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.graph-entity-item small { color: #91a0aa; font-size: 8px; }
+.graph-entity-detail { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: #fbfcfd; }
+.graph-entity-detail h4 { margin: 5px 0 13px; color: #334657; font-size: 17px; }
+.graph-detail-claim { display: grid; gap: 5px; padding: 10px 0; border-top: 1px solid var(--line); }
+.graph-detail-claim p { margin: 0; color: #677781; font-size: 10px; line-height: 1.6; }
+.graph-detail-source { color: #8b989f; }
+.claim-node { border-top: 3px solid #be9a64; }
+.graph-claim-schema { margin-top: 13px; }
+@media (max-width: 720px) {
+  .graph-query-form { grid-template-columns: 1fr 1fr; }
+  .graph-query-form > input { grid-column: 1 / -1; }
+  .graph-query-form > button { grid-column: 1 / -1; }
+  .graph-browser-layout { grid-template-columns: 1fr; }
+  .graph-job-strip { justify-content: flex-start; }
+  .graph-evidence-heading { flex-direction: column; }
+}
+
+.answer-graph-diagnostics { margin: 12px 0; }

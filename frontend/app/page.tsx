@@ -201,7 +201,9 @@ export default function Home() {
               String(result.pages_extracted ?? 0) +
               " pages into " +
               String(result.chunks_created) +
-              " chunks.",
+              " chunks. Graph extraction was " +
+              (result.graph_job_status ?? "queued") +
+              " and will continue in the background.",
       );
       setPaperTitle("");
       setArxivId("");
@@ -232,13 +234,7 @@ export default function Home() {
     try {
       const result = await graphmindApi.rebuildGraph();
       setGraphMessage(
-        "Indexed " +
-          String(result.documents_indexed) +
-          " papers, " +
-          String(result.chunks_indexed) +
-          " chunks and " +
-          String(result.concepts_indexed) +
-          " concepts.",
+        result.message + " Documents queued: " + String(result.documents_considered) + ".",
       );
       await refreshWorkspace();
     } catch (error) {

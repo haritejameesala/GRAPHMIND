@@ -2,106 +2,59 @@
 
 ## System boundaries
 
-- **Frontend:** Next.js UI for questions, search, corpus ingestion, graph index management and experiment history. A same-origin route handler forwards API calls to FastAPI and adds a server-only API key.
-- **Backend:** FastAPI request validation, retrieval orchestration, answer generation, document ingestion and metrics.
-- **PostgreSQL + pgvector:** Source of truth for documents, page-aware chunks, embeddings and evaluation runs. Versioned SQL migrations are applied by the backend at startup.
-- **Neo4j:** Derived graph index. PostgreSQL remains canonical; Neo4j can be rebuilt from its documents and chunks.
-- **Evaluation:** Fixed golden data, retrieval metrics and separate DeepEval answer-quality metrics.
+- **Frontend:** Next.js workspace for questions, Dense/Hybrid/Graph retrieval, PDF ingestion, graph inspection and experiment history. The same-origin proxy attaches the backend key server-side; HTTP Basic Authentication protects the workspace.
+- **Backend:** FastAPI API, local BGE embedding, PDF ingestion, retrieval fusion, grounded-answer generation and graph extraction worker lifecycle.
+- **PostgreSQL + pgvector:** Authoritative documents, chunks, embeddings, durable graph job queue and evaluation runs.
+- **Neo4j (managed in production):** GraphRAG query store for document/chunk/entity/claim topology, native vector seeds and bounded multi-hop traversals.
+- **Evaluation:** Source-curated golden set and retrieval/answer metrics. No scores are claimed while the golden set is empty.
 
-## Request topology
+## Ingestion and durable graph projection
+
+1. Validate PDF signature and 50 MiB upload boundary.
+2. Extract page-preserving text using pypdf; scanned/OCR PDFs are not supported.
+3. Chunk within page boundaries and generate 768-dimensional `BAAI/bge-base-en-v1.5` embeddings.
+4. In one PostgreSQL transaction, insert the document, chunks and unique `(document_id, extractor_version)` graph job.
+5. A worker claims queued work with `FOR UPDATE SKIP LOCKED`. Multiple API replicas can run workers without claiming the same live job.
+6. The worker uses a lease heartbeat and retries transient failures with bounded exponential backoff. Exhausted jobs become `dead` and are visible in the UI/API.
+7. The extraction model returns typed entities and controlled predicates. PDF text is treated as untrusted input. The backend validates the entity vocabulary, predicate vocabulary, confidence and exact contiguous evidence quote against the original chunk.
+8. Stable UUIDv5 entity/claim IDs and normalized `(entity_type, name)` keys deduplicate exact canonical names. This is not semantic alias resolution.
+9. A Neo4j transaction idempotently projects the document/chunks/entities/claims and source-page links. Reindexing requeues jobs; it does not delete the existing graph while work is pending.
+
+## Graph schema
 
 ```mermaid
-flowchart TD
-    U[Researcher] --> UI[Next.js workspace]
-    UI --> API[FastAPI]
-    API --> PG[(PostgreSQL)]
-    API --> BGE[FastEmbed BGE-base]
-    API --> NEO[(Neo4j)]
-    API --> LLM[LiteLLM]
-    PG --> ING[PDF extraction and chunking]
-    ING --> VEC[768-dimensional vectors]
-    VEC --> PG
-    PG --> GRAPHBUILD[Explicit graph reindex]
-    GRAPHBUILD --> NEO
-    EVAL[Golden set evaluator] --> API
-    EVAL --> RUNS[(eval_runs)]
-    API --> RUNS
+flowchart LR
+    D[GraphMindDocument] -->|HAS_CHUNK| C[GraphMindChunk]
+    C -->|MENTIONS| S[GraphMindEntity: subject]
+    S -->|SUBJECT_OF| R[GraphMindClaim]
+    R -->|OBJECT| O[GraphMindEntity: object]
+    R -->|SUPPORTED_BY| E[GraphMindChunk: evidence]
 ```
 
-## Database lifecycle
+`GraphMindClaim` is a reified relation with a controlled predicate, polarity, confidence, extractor version and exact evidence quotation. The `SUPPORTED_BY` edge connects the claim to the precise source chunk and its document/page. Reification allows multiple passages to support a proposition and lets contradictory claims coexist rather than overwriting one triple.
 
-The backend ensures the pgvector extension exists before creating the asyncpg pool, then applies ordered SQL migrations under a PostgreSQL advisory transaction lock. Each migration and its version record commit together. The same migration files are used by local Compose and deployed PostgreSQL, so schema creation does not depend on a one-off database-container initialization step.
+Neo4j constraints protect document/chunk/entity/claim IDs. A normalized-name index and entity full-text index support entity lookup. A native cosine vector index on `GraphMindChunk.embedding` uses 768-dimensional BGE embeddings. Production readiness waits for both the vector and full-text indexes to report `ONLINE`.
 
-## Ingestion
+## Retrieval flow
 
-1. Validate PDF header and enforce a 50 MiB upload boundary.
-2. Extract text page by page with pypdf. Encrypted, scanned and over-page-limit documents are rejected.
-3. Remove NUL characters from extracted text because PostgreSQL text values cannot contain the NUL byte.
-4. Chunk within page boundaries (350 words with 50-word overlap).
-5. Generate local `BAAI/bge-base-en-v1.5` embeddings (768 dimensions).
-6. In one PostgreSQL transaction, create the document and insert its chunks.
-7. Store the original file SHA-256 for duplicate detection.
+1. Embed the question with the same BGE model used at ingestion.
+2. Retrieve PostgreSQL dense, full-text and exact-identifier candidates, fused using RRF.
+3. Query Neo4j's native vector index for seed chunks.
+4. Traverse no more than 1–3 logical claim hops using fixed, parameterized Cypher templates. Hop count is mapped to a maximum relationship depth; user input never becomes Cypher syntax.
+5. Collect connected chunks and claim paths with their source quote, chunk ID, document ID and page.
+6. Fuse the graph candidates with PostgreSQL hybrid ranks using RRF. The answer context includes graph claims only with their source-chunk citations.
+7. Generate from the combined passages and exact quotes. Citation-marker validation checks that IDs map to source chunks; it does not establish semantic entailment.
 
-## Dense retrieval
+Dense and Hybrid modes remain available as baselines. GraphRAG can add latency and noisy graph paths; it should not be assumed to improve every question. The comparison script evaluates all three modes with identical questions and top-k/candidate settings.
 
-The query is embedded locally. PostgreSQL/pgvector orders all stored vectors by exact cosine distance. The baseline intentionally uses exact search rather than ANN so retrieval is deterministic and can serve as the initial reference.
+## Database lifecycle and production
 
-## Hybrid retrieval
+The FastAPI startup creates the pgvector extension if missing, applies ordered SQL migrations under an advisory transaction lock, verifies Neo4j connectivity and ensures the required Neo4j indexes exist. Production startup fails closed unless PostgreSQL, API authentication, managed Neo4j and an LLM extraction/generation model are configured. Readiness checks PostgreSQL, the Neo4j vector-index state and the worker task.
 
-Three candidate channels run independently:
+For production, use a managed Neo4j AuraDB URI such as `neo4j+s://...`; the local Docker Compose Neo4j service is development-only. PostgreSQL remains authoritative for durable content/job records. The current deployment plan uses Railway for FastAPI/PostgreSQL and Vercel for Next.js; see [deployment configuration](deployment.md).
 
-- **Dense:** pgvector cosine similarity.
-- **Lexical:** PostgreSQL `websearch_to_tsquery('simple', ...)` over generated `tsvector` and GIN index, ranked with `ts_rank_cd`.
-- **Identifier:** query acronyms/model/version tokens are matched against document titles and chunk bodies. Title matches rank above incidental mentions in another paper.
+## Access control and limits
 
-The candidate ranks are fused with Reciprocal Rank Fusion:
+The frontend proxy holds `GRAPHMIND_API_KEY` server-side. Production FastAPI requires `X-GraphMind-API-Key` for `/v1/*`. The browser never receives that secret. Basic Authentication protects the single workspace. This is not a multi-tenant user authorization model or per-document ACL system.
 
-`RRF(d) = Σ 1 / (k + rank_channel(d))`
-
-This lexical channel is not BM25. All channel ranks are returned for inspection.
-
-## Graph-assisted retrieval
-
-Neo4j is an optional service and the graph is a derived index. The reindex endpoint reads the existing PostgreSQL chunks and creates:
-
-- `GraphMindDocument` nodes with arXiv ID and title.
-- `GraphMindChunk` nodes with chunk ID, page number and passage text.
-- `GraphMindConcept` nodes derived deterministically from paper-title terms and technical acronym/model tokens.
-- `HAS_CHUNK` and `MENTIONS` relationships.
-
-The extraction is a transparent lexical baseline, not semantic entity linking. Query terms match concept nodes, and co-mentioned concepts provide neighboring chunk expansion. Graph reindexing deletes and replaces only nodes carrying the `GraphMind*` labels; it does not mutate PostgreSQL.
-
-The next graph milestone is typed, source-grounded relations and entity disambiguation evaluated on multi-hop questions. Do not describe the present lexical graph as a full ontology-based GraphRAG system.
-
-## Answer generation and provenance
-
-Dense, Hybrid and Graph modes return source chunks with paper ID, title and PDF page. LiteLLM receives the question and bounded retrieved context. The prompt treats excerpts as untrusted data and asks the model to cite each factual claim with supplied `[C#]` markers.
-
-The structural citation verifier checks citation IDs against the retrieved context. It does not entailment-check the claims. DeepEval separately evaluates contextual relevancy, faithfulness and answer relevancy for curated answerable cases.
-
-## API and UI
-
-- `GET /v1/documents`: indexed catalogue and chunk/page totals.
-- `GET /v1/metrics/overview`: live corpus totals and recent evaluation runs.
-- `POST /v1/search/dense`, `/hybrid`, `/graph`: evidence retrieval.
-- `POST /v1/answers`: answer generation over the selected retriever.
-- `POST /v1/graph/reindex`: rebuild the Neo4j projection.
-- Browser calls use a same-origin Next.js route handler, which forwards to FastAPI and attaches the private API key. CORS is restricted to configured origins for non-proxied clients.
-
-## Frontend organization and API contract
-
-The Next.js page coordinates tab selection, workspace state and refresh behavior. Typed network calls live in `frontend/lib/api.ts`; shared API models live in `frontend/lib/types.ts`; screen-specific rendering is split into `frontend/components/`. The service indicator calls both health endpoints, while graph availability and index counts come from the graph and overview routes. The complete screen-to-endpoint mapping is maintained in [the API reference](api-reference.md).
-
-## Access control
-
-In production, FastAPI requires a server-held API token for every `/v1/*` route. The Next.js server-side proxy adds the token; it is never embedded in browser JavaScript. Production frontend requests are protected by HTTP Basic Authentication using `WORKSPACE_USERNAME` and `WORKSPACE_PASSWORD`. Health endpoints and read-only API documentation remain outside the data API key check.
-
-This is a single-workspace access gate, not a multi-user account system or per-user document authorization layer.
-
-## Deliberate boundaries
-
-- The golden set remains empty until expected answers and verbatim source quotes are verified from the PDF pages.
-- There are no claimed benchmark scores until the dataset is populated and runs are persisted.
-- Graph extraction is heuristic and must be evaluated before it is used as evidence of semantic relationships.
-- No cross-encoder or semantic cache is enabled yet.
-- Unknown model costs remain null rather than being estimated from unverified pricing.
+Other current limitations: OCR is unsupported; entity resolution merges exact normalized names rather than aliases; extraction calls one LLM request per chunk; and the empty gold set prevents quality claims until curated against source PDFs.

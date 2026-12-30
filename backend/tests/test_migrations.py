@@ -48,10 +48,13 @@ def test_migrations_are_applied_once_and_in_filename_order() -> None:
     first = asyncio.run(apply_migrations(pool))
     second = asyncio.run(apply_migrations(pool))
 
-    assert first == ["001_initial_schema"]
+    assert first == ["001_initial_schema", "002_graph_extraction_jobs"]
     assert second == []
     assert any(
-        "CREATE TABLE IF NOT EXISTS documents" in sql
+        "CREATE TABLE IF NOT EXISTS documents" in sql for sql in pool.connection.executed_sql
+    )
+    assert any(
+        "CREATE TABLE IF NOT EXISTS graph_extraction_jobs" in sql
         for sql in pool.connection.executed_sql
     )
-    assert "001_initial_schema" in pool.connection.applied_versions
+    assert pool.connection.applied_versions == {"001_initial_schema", "002_graph_extraction_jobs"}

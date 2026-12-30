@@ -14,14 +14,13 @@ def test_public_endpoints_are_registered_in_openapi() -> None:
         ("/v1/answers", "post"),
         ("/v1/graph/status", "get"),
         ("/v1/graph/reindex", "post"),
+        ("/v1/graph/jobs", "get"),
+        ("/v1/graph/entities", "get"),
+        ("/v1/graph/entities/{entity_id}", "get"),
         ("/v1/metrics/overview", "get"),
     }
 
-    registered = {
-        (path, method)
-        for path, operations in paths.items()
-        for method in operations
-    }
+    registered = {(path, method) for path, operations in paths.items() for method in operations}
 
     assert expected <= registered
 
@@ -30,10 +29,8 @@ def test_search_and_answer_request_schemas_are_documented() -> None:
     schemas = app.openapi()["components"]["schemas"]
 
     assert {"query", "top_k"} <= set(schemas["DenseSearchRequest"]["properties"])
-    assert {"candidate_k", "rrf_k"} <= set(
-        schemas["HybridSearchRequest"]["properties"]
-    )
-    assert {"question", "retrieval_mode", "top_k", "candidate_k"} <= set(
+    assert {"candidate_k", "rrf_k"} <= set(schemas["HybridSearchRequest"]["properties"])
+    assert {"question", "retrieval_mode", "top_k", "candidate_k", "max_hops"} <= set(
         schemas["AnswerRequest"]["properties"]
     )
 

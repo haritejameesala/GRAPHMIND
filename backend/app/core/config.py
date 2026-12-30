@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +17,9 @@ class Settings(BaseSettings):
     neo4j_username: str = "neo4j"
     neo4j_password: str | None = None
     neo4j_database: str = "neo4j"
+    graph_extraction_model: str | None = None
+    graph_worker_poll_seconds: int = Field(default=5, ge=1, le=60)
+    graph_max_hops: int = Field(default=2, ge=1, le=3)
 
     model_config = SettingsConfigDict(
         env_file=None,

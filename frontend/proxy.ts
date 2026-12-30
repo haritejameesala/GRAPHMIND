@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   // Local development remains frictionless; production must be protected.
   if (process.env.NODE_ENV !== "production") {
     return NextResponse.next();

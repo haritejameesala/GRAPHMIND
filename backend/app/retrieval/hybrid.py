@@ -176,9 +176,7 @@ async def hybrid_search(
     )
     lexical_rows = await lexical_search(connection, query, limit=candidate_k)
     identifiers = extract_identifiers(query)
-    identifier_rows = await identifier_search(
-        connection, identifiers, query, limit=candidate_k
-    )
+    identifier_rows = await identifier_search(connection, identifiers, query, limit=candidate_k)
 
     rankings = {
         "dense": [dict(row) for row in dense_rows],

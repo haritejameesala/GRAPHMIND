@@ -63,7 +63,7 @@ export function ResearchPanel(props: {
           </div>
           <p className="field-hint">
             {props.mode === "graph"
-              ? "Graph mode requires Neo4j to be running and indexed. Rebuild the graph after adding papers."
+              ? "GraphRAG combines Neo4j vector seeds and bounded claim traversal with PostgreSQL hybrid candidates. New uploads are projected asynchronously."
               : props.mode === "hybrid"
                 ? "Hybrid combines dense vectors, PostgreSQL full-text search, and exact technical identifiers with reciprocal-rank fusion."
                 : "Dense mode returns the nearest page-aware passages by exact cosine similarity."}
@@ -111,6 +111,15 @@ function AnswerCard({ answer }: { answer: AnswerResponse }) {
         <span>Tokens: {formatNumber(answer.usage.total_tokens)}</span>
         <span>Estimated cost: {answer.estimated_cost_usd == null ? "Unknown" : "$" + answer.estimated_cost_usd.toFixed(5)}</span>
       </div>
+      {answer.retrieval_diagnostics ? (
+        <div className="graph-result-metrics answer-graph-diagnostics">
+          <span><strong>{formatNumber(answer.retrieval_diagnostics.hybrid_candidates)}</strong> hybrid candidates</span>
+          <span><strong>{formatNumber(answer.retrieval_diagnostics.graph_candidates)}</strong> graph candidates</span>
+          <span><strong>{formatNumber(answer.retrieval_diagnostics.graph_expanded_results)}</strong> graph-expanded passages</span>
+          <span><strong>{formatNumber(answer.retrieval_diagnostics.claims_in_context)}</strong> graph claims in context</span>
+          <span><strong>{answer.retrieval_diagnostics.max_hops}</strong> claim hops</span>
+        </div>
+      ) : null}
       <p className="field-hint">
         Citation validation checks marker IDs against retrieved sources. It does not prove that every statement is entailed by the cited passage.
       </p>

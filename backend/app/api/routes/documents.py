@@ -7,6 +7,8 @@ import asyncpg
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile, status
 
 from app.embeddings.bge import embed_documents, vector_literal
+from app.graph.extraction import EXTRACTOR_VERSION
+from app.graph.jobs import enqueue_document_graph_job
 from app.ingestion.chunker import chunk_pages
 from app.ingestion.pdf_loader import extract_pdf_pages
 
@@ -153,6 +155,9 @@ async def upload_pdf(
                         for chunk, embedding in zip(chunks, embeddings, strict=True)
                     ],
                 )
+                graph_job_id = await enqueue_document_graph_job(
+                    connection, str(document["id"]), extractor_version=EXTRACTOR_VERSION
+                )
     except asyncpg.UniqueViolationError as exc:
         raise HTTPException(
             status_code=409,
@@ -165,4 +170,6 @@ async def upload_pdf(
         "pages_extracted": len(pages),
         "chunks_created": len(chunks),
         "embedding_model": "BAAI/bge-base-en-v1.5",
+        "graph_job_id": graph_job_id,
+        "graph_job_status": "queued",
     }

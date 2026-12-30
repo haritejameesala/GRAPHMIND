@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "graphmind-backend"
-version = "0.4.0"
-description = "FastAPI research retrieval platform with optional Neo4j graph retrieval"
+version = "0.5.0"
+description = "FastAPI Hybrid RAG and Neo4j GraphRAG research workspace"
 requires-python = ">=3.11"
 dependencies = [
   "asyncpg>=0.29,<1.0",

@@ -16,7 +16,7 @@ export function OverviewPanel(props: {
   const benchmark = overview?.benchmark;
   const curated = benchmark?.cases_curated ?? 0;
   const target = benchmark?.target_cases ?? 30;
-  const graphConnected = overview?.graph_available === true && graphStatus !== null;
+  const graphConnected = overview?.graph_available === true && graphStatus?.status === "ready";
 
   return (
     <section className="page-content">
@@ -56,12 +56,12 @@ export function OverviewPanel(props: {
           </div>
           <div className="strategy-row">
             <div className="strategy-index">03</div>
-            <div className="strategy-copy"><strong>Graph-assisted retrieval</strong><span>Neo4j lexical concept co-occurrence graph.</span></div>
+            <div className="strategy-copy"><strong>GraphRAG retrieval</strong><span>Neo4j vector seeds, provenance-backed claims, bounded multi-hop Cypher and hybrid RRF.</span></div>
             <span className={"status-pill " + (graphConnected ? "ready" : "pending")}>
-              {graphConnected ? "CONNECTED" : "OFFLINE"}
+              {graphConnected ? "READY" : graphStatus?.status === "indexing" ? "INDEXING" : "OFFLINE"}
             </span>
           </div>
-          <p className="method-note">Graph mode is a deterministic lexical baseline. It is not an LLM-extracted ontology or a benchmarked GraphRAG result.</p>
+          <p className="method-note">Graph extraction is asynchronous. Claims are persisted only when their supporting quotation is verified against the original page-aware chunk.</p>
         </section>
 
         <section className="surface-card">
@@ -91,13 +91,13 @@ export function OverviewPanel(props: {
       <section className="surface-card">
         <div className="card-heading">
           <div><div className="section-kicker">GRAPH INDEX</div><h3>Indexed graph data</h3></div>
-          <span className="subtle-tag">{graphStatus ? "Connected" : "Unavailable"}</span>
+          <span className="subtle-tag">{graphStatus?.status ?? "Unavailable"}</span>
         </div>
         <div className="stat-grid graph-stats">
           <StatCard label="Graph papers" value={formatNumber(graphStatus?.documents_indexed)} detail="Document nodes" />
           <StatCard label="Graph chunks" value={formatNumber(graphStatus?.chunks_indexed)} detail="Passage nodes" />
-          <StatCard label="Concept nodes" value={formatNumber(graphStatus?.concepts_indexed)} detail="Normalized lexical concepts" />
-          <StatCard label="Corpus chunks" value={formatNumber(overview?.corpus.chunks)} detail="PostgreSQL source of truth" />
+          <StatCard label="Entity nodes" value={formatNumber(graphStatus?.entities_indexed)} detail="Type-aware canonical names" />
+          <StatCard label="Claim nodes" value={formatNumber(graphStatus?.claims_indexed)} detail="Source-backed relations" />
         </div>
       </section>
     </section>

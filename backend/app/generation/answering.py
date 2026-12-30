@@ -12,28 +12,80 @@ def build_context(results: list[dict[str, Any]]) -> tuple[str, list[dict[str, An
     blocks: list[str] = []
     citations: list[dict[str, Any]] = []
     evaluation_contexts: list[str] = []
+    citation_by_chunk: dict[str, str] = {}
 
-    for index, result in enumerate(results, start=1):
-        citation_id = f"C{index}"
-        block = (
-            f"[{citation_id}] {result.get('title') or 'Untitled paper'} "
-            f"(arXiv: {result.get('arxiv_id') or 'unknown'}, "
-            f"PDF page: {result.get('page_number') or 'unknown'})\n"
-            f"{result['content']}"
-        )
-        blocks.append(block)
-        evaluation_contexts.append(block)
+    def add_citation(
+        *,
+        chunk_id: str,
+        document_id: str,
+        title: str | None,
+        arxiv_id: str | None,
+        page_number: int | None,
+        source_url: str | None,
+    ) -> str:
+        existing = citation_by_chunk.get(chunk_id)
+        if existing:
+            return existing
+        citation_id = f"C{len(citations) + 1}"
+        citation_by_chunk[chunk_id] = citation_id
         citations.append(
             {
                 "citation_id": citation_id,
-                "chunk_id": str(result["chunk_id"]),
-                "document_id": str(result["document_id"]),
-                "title": result.get("title"),
-                "arxiv_id": result.get("arxiv_id"),
-                "page_number": result.get("page_number"),
-                "source_url": result.get("source_url"),
+                "chunk_id": chunk_id,
+                "document_id": document_id,
+                "title": title,
+                "arxiv_id": arxiv_id,
+                "page_number": page_number,
+                "source_url": source_url,
             }
         )
+        return citation_id
+
+    for result in results:
+        chunk_id = str(result["chunk_id"])
+        document_id = str(result["document_id"])
+        title = result.get("title") or "Untitled paper"
+        arxiv_id = result.get("arxiv_id")
+        page_number = result.get("page_number")
+        citation_id = add_citation(
+            chunk_id=chunk_id,
+            document_id=document_id,
+            title=title,
+            arxiv_id=arxiv_id,
+            page_number=page_number,
+            source_url=result.get("source_url"),
+        )
+        block = (
+            f"[{citation_id}] {title} (arXiv: {arxiv_id or 'unknown'}, "
+            f"PDF page: {page_number or 'unknown'})\n{result['content']}"
+        )
+        blocks.append(block)
+        evaluation_contexts.append(block)
+
+        # Graph claims enter the prompt only with a persisted source-chunk citation.
+        for claim in result.get("graph_claims") or []:
+            source_chunk_id = claim.get("source_chunk_id")
+            source_document_id = claim.get("source_document_id")
+            quote = claim.get("evidence_quote")
+            if not source_chunk_id or not source_document_id or not isinstance(quote, str):
+                continue
+            source_citation = add_citation(
+                chunk_id=str(source_chunk_id),
+                document_id=str(source_document_id),
+                title=claim.get("source_title"),
+                arxiv_id=claim.get("source_arxiv_id"),
+                page_number=claim.get("source_page"),
+                source_url=claim.get("source_url"),
+            )
+            graph_block = (
+                f"[{source_citation}] Source-backed graph relation: "
+                f"{claim.get('subject')} --{claim.get('predicate')}--> {claim.get('object')} "
+                f"(polarity: {claim.get('polarity')}, extraction confidence: "
+                f"{claim.get('confidence')}). Exact supporting quotation: {quote}"
+            )
+            if graph_block not in blocks:
+                blocks.append(graph_block)
+                evaluation_contexts.append(graph_block)
 
     return "\n\n---\n\n".join(blocks), citations, evaluation_contexts
 

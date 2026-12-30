@@ -78,6 +78,7 @@ async def evaluate_case(
     case: dict[str, Any],
     retrieval_mode: str,
     judge: GeminiJudge,
+    max_hops: int,
 ) -> dict[str, Any]:
     response = await client.post(
         f"{api_url.rstrip('/')}/v1/answers",
@@ -85,6 +86,7 @@ async def evaluate_case(
             "question": case["question"],
             "retrieval_mode": retrieval_mode,
             "top_k": 5,
+            "max_hops": max_hops,
         },
     )
     response.raise_for_status()
@@ -127,8 +129,13 @@ async def main() -> int:
     load_dotenv(ROOT.parent / ".env")
     parser = argparse.ArgumentParser()
     parser.add_argument("--api-url", default="http://localhost:8000")
-    parser.add_argument("--retrieval", choices=["dense", "hybrid"], default="hybrid")
-    parser.add_argument("--split", choices=["development", "held_out"], default="development")
+    parser.add_argument(
+        "--retrieval", choices=["dense", "hybrid", "graph"], default="hybrid"
+    )
+    parser.add_argument("--max-hops", type=int, default=2)
+    parser.add_argument(
+        "--split", choices=["development", "held_out"], default="development"
+    )
     parser.add_argument("--max-cases", type=int, default=5)
     args = parser.parse_args()
 
@@ -138,12 +145,15 @@ async def main() -> int:
         raise SystemExit("Set DEEPEVAL_JUDGE_MODEL in the project .env file.")
     if not gemini_api_key:
         raise SystemExit("Set GEMINI_API_KEY in the project .env file.")
+    if not 1 <= args.max_hops <= 3:
+        raise SystemExit("--max-hops must be between 1 and 3")
     if args.max_cases < 1:
         raise SystemExit("--max-cases must be positive")
 
     dataset = json.loads(DATASET_PATH.read_text(encoding="utf-8"))
     cases = [
-        case for case in dataset["cases"]
+        case
+        for case in dataset["cases"]
         if case["answerable"] and case["split"] == args.split
     ][: args.max_cases]
     if not cases:
@@ -156,10 +166,12 @@ async def main() -> int:
     generation_costs: list[float] = []
     started = time.perf_counter()
 
-    async with httpx.AsyncClient(timeout=180.0) as client:
+    api_key = os.getenv("API_AUTH_TOKEN")
+    headers = {"X-GraphMind-API-Key": api_key} if api_key else {}
+    async with httpx.AsyncClient(timeout=180.0, headers=headers) as client:
         for case in cases:
             result = await evaluate_case(
-                client, args.api_url, case, args.retrieval, judge
+                client, args.api_url, case, args.retrieval, judge, args.max_hops
             )
             results.append(result)
             cost = result["estimated_answer_cost_usd"]
@@ -174,6 +186,7 @@ async def main() -> int:
         "dataset_version": dataset["dataset_version"],
         "split": args.split,
         "retrieval": args.retrieval,
+        "max_hops": args.max_hops if args.retrieval == "graph" else None,
         "answer_cases": len(results),
         "answer_model": results[0]["answer_model"],
         "judge_model": judge.get_model_name(),
@@ -182,7 +195,9 @@ async def main() -> int:
             "faithfulness": average("faithfulness"),
             "answer_relevancy": average("answer_relevancy"),
             "answer_generation_cost_usd_per_known_query": (
-                sum(generation_costs) / len(generation_costs) if generation_costs else None
+                sum(generation_costs) / len(generation_costs)
+                if generation_costs
+                else None
             ),
             "answer_cost_known_queries": len(generation_costs),
             "judge_requests": judge.request_count,
@@ -191,7 +206,8 @@ async def main() -> int:
             "judge_cost_usd": None,
             "evaluation_wall_time_seconds": round(time.perf_counter() - started, 3),
             "citation_marker_valid_rate": (
-                sum(1 for row in results if row["citation_check"]["valid"]) / len(results)
+                sum(1 for row in results if row["citation_check"]["valid"])
+                / len(results)
             ),
         },
         "per_case": results,

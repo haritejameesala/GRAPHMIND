@@ -1,58 +1,35 @@
-# GraphMind roadmap
+# GraphMind roadmap and delivery status
 
-## Stage 1 — foundation and corpus
+## Delivered: research corpus and retrieval foundation
 
-- Separate backend, frontend, evaluation, infrastructure and documentation.
-- PostgreSQL 16 + pgvector with page-aware PDF chunks and 768-dimensional local embeddings.
-- 13-paper local corpus ingested and counted in the database; PDFs are intentionally git-ignored.
-- Golden case schema, validation rules and source-curation contract.
+- FastAPI backend, Next.js workspace and PostgreSQL + pgvector persistence.
+- Page-preserving PDF extraction, 768-dimensional local BGE embeddings and exact cosine dense retrieval.
+- PostgreSQL full-text and exact-identifier channels fused with dense candidates using Reciprocal Rank Fusion.
+- LiteLLM grounded answer generation, structural citation-marker checks, usage/cost telemetry and a separate DeepEval harness.
 
-## Stage 2 — Dense RAG baseline
+## Delivered: Neo4j GraphRAG implementation
 
-- Local PDF extraction, NUL sanitization, bounded upload and text limits.
-- BGE-base embeddings and exact pgvector cosine retrieval.
-- Corpus catalogue and search API.
-- Retrieval smoke tests are available; benchmark results remain pending the golden set.
+- Typed entity and controlled claim extraction from individual source chunks.
+- Exact evidence-quote validation against the original chunk before a claim is persisted.
+- Reified claims with polarity, confidence, extractor version and `SUPPORTED_BY` page/chunk provenance.
+- Neo4j document, chunk, entity and claim constraints; normalized-name and entity full-text indexes; native 768-dimensional cosine vector index.
+- Persistent PostgreSQL extraction queue, transactional enqueue, `SKIP LOCKED` claims, worker heartbeats, retry/backoff and dead-letter state.
+- Neo4j vector-seeded bounded 1–3 logical claim-hop traversal combined with PostgreSQL Hybrid candidates through RRF.
+- Graph explorer for entity search, claim/source inspection, graph/index readiness, queue status and safe reindexing.
+- Comparative retrieval harness for Dense, Hybrid and GraphRAG on a shared corpus and question set.
 
-## Stage 3 — Hybrid retrieval and answer generation
+## Remaining verification and release gates
 
-- PostgreSQL full-text retrieval with GIN + `ts_rank_cd`.
-- Technical identifier extraction with title-prioritized exact matches.
-- Reciprocal Rank Fusion across dense, lexical and identifier channels.
-- LiteLLM grounded answer generation with citation markers, usage and known-cost telemetry.
-- DeepEval harness with a separate Gemini judge environment.
+1. Run the Neo4j-backed integration test against the exact Neo4j version in CI and fix any Cypher/index compatibility failures.
+2. Run the complete Next.js 16 production build and TypeScript check using the committed pnpm lockfile.
+3. Populate the 30-case golden set only from source-reviewed PDFs: 10 single-hop, 15 multi-hop, 5 unanswerable; preserve the 24 development / 6 held-out split.
+4. Run Dense, Hybrid and GraphRAG comparisons with identical corpus, questions, embedding model, candidate budget and top-k. Report Recall@5, MRR, nDCG@5 and p95 latency; assess unanswerable abstention separately.
+5. Provision managed Neo4j AuraDB and provider credentials, then verify uploads, durable job retries, graph query, answer citations and readiness on the deployed services.
 
-**Exit evidence:** Dense vs Hybrid comparison on the same curated dataset/corpus, plus answer-quality results.
+## Explicit limitations
 
-## Stage 4 — Graph-assisted retrieval foundation
-
-- Neo4j service in Docker Compose.
-- Derived graph index for papers, chunks and deterministic title/technical concepts.
-- Explicit reindex endpoint and graph-assisted retrieval endpoint.
-- Workspace graph index controls and graph-mode Q&A.
-
-**Current limitation:** This is a lexical entity co-occurrence baseline. Typed semantic relations, entity disambiguation and multi-hop reasoning remain future work and must be justified by the benchmark.
-
-## Stage 5 — Evaluation and retrieval improvements
-
-- Curate 30 source-grounded cases: 10 single-hop, 15 multi-hop and 5 unanswerable.
-- Keep 24 development and 6 held-out cases separated.
-- Establish Dense and Hybrid metrics before reranking.
-- Evaluate a cross-encoder as a separate ablation.
-- Compare graph-assisted retrieval only on relevant multi-hop questions.
-
-## Stage 6 — hardening
-
-- Policy-based LiteLLM routing and provider fallback.
-- Bounded retries, circuit breakers and per-query cost attribution.
-- Input/output guardrails and prompt-injection tests.
-- Exact caching before any semantic cache.
-- OpenTelemetry metrics and deployment automation.
-
-## Scope guardrails
-
-- No fabricated benchmark labels, expected answers or quality results.
-- No full GraphRAG claim for heuristic concept co-occurrence.
-- No HNSW until exact-search latency requires it.
-- No semantic citation claim from structural marker validation alone.
-- PostgreSQL remains the source of truth; Neo4j is rebuildable.
+- No benchmark improvements or answer-quality figures are claimed while the golden dataset is empty.
+- Entity deduplication is currently controlled-type + normalized-name exact matching, not semantic alias resolution.
+- Extraction currently invokes one LLM request per chunk; provider cost and worker throughput must be measured before corpus scale-up.
+- Structural citation validation verifies marker-to-source mapping, not semantic entailment.
+- OCR, multi-tenant document ACLs, policy-based model routing, distributed caching and OpenTelemetry remain outside this release scope.

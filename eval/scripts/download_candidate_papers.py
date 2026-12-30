@@ -26,7 +26,9 @@ def main() -> int:
             continue
 
         url = f"https://arxiv.org/pdf/{arxiv_id}"
-        request = Request(url, headers={"User-Agent": "GraphMindResearch/0.1 (paper curation)"})
+        request = Request(
+            url, headers={"User-Agent": "GraphMindResearch/0.1 (paper curation)"}
+        )
         try:
             with urlopen(request, timeout=45) as response:
                 data = response.read(40 * 1024 * 1024 + 1)
@@ -35,7 +37,9 @@ def main() -> int:
             continue
 
         if len(data) > 40 * 1024 * 1024 or not data.startswith(b"%PDF-"):
-            print(f"ERROR {arxiv_id}: response is not a valid PDF within the 40 MiB limit")
+            print(
+                f"ERROR {arxiv_id}: response is not a valid PDF within the 40 MiB limit"
+            )
             continue
 
         output_path.write_bytes(data)
@@ -43,7 +47,9 @@ def main() -> int:
         time.sleep(1)
 
     print(f"Review downloaded papers in: {OUTPUT_DIR}")
-    print("Verify every paper's metadata, PDF page numbering and licence before curation.")
+    print(
+        "Verify every paper's metadata, PDF page numbering and licence before curation."
+    )
     return 0
 
 

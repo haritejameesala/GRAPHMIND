@@ -7,6 +7,9 @@ import type {
   SearchResponse,
   WorkspaceOverview,
   DocumentRecord,
+  GraphEntity,
+  GraphEntityDetail,
+  GraphReindexResponse,
 } from "./types";
 
 // Browser requests stay same-origin. The Next.js route handler forwards the
@@ -102,12 +105,14 @@ export const graphmindApi = {
     ),
   graphStatus: () => request<GraphIndexStatus>("/v1/graph/status"),
 
-  search: (mode: RetrievalMode, query: string, topK = 5) => {
+  search: (mode: RetrievalMode, query: string, topK = 5, maxHops = 2) => {
     const path = mode === "graph" ? "/v1/search/graph" : "/v1/search/" + mode;
     const body =
       mode === "hybrid"
         ? { query, top_k: topK, candidate_k: 20, rrf_k: 60 }
-        : { query, top_k: topK };
+        : mode === "graph"
+          ? { query, top_k: topK, candidate_k: 20, rrf_k: 60, max_hops: maxHops }
+          : { query, top_k: topK };
 
     return request<SearchResponse>(path, jsonRequest(body), 120_000);
   },
@@ -120,6 +125,7 @@ export const graphmindApi = {
         retrieval_mode: mode,
         top_k: topK,
         candidate_k: 20,
+        max_hops: 2,
       }),
       180_000,
     ),
@@ -144,13 +150,22 @@ export const graphmindApi = {
       pages_extracted?: number;
       chunks_created: number;
       embedding_model?: string;
+      graph_job_id?: string;
+      graph_job_status?: string;
     }>("/v1/documents/upload", { method: "POST", body }, 600_000);
   },
 
+  graphEntities: (query = "", limit = 30) =>
+    request<{ entities: GraphEntity[]; count: number }>(
+      "/v1/graph/entities?q=" + encodeURIComponent(query) + "&limit=" + String(limit),
+    ),
+  graphEntity: (entityId: string) =>
+    request<GraphEntityDetail>("/v1/graph/entities/" + encodeURIComponent(entityId)),
+  graphJobs: () => request<{ jobs: GraphIndexStatus["jobs"] }>("/v1/graph/jobs"),
   rebuildGraph: () =>
-    request<GraphIndexStatus>(
+    request<GraphReindexResponse>(
       "/v1/graph/reindex",
       { method: "POST" },
-      600_000,
+      120_000,
     ),
 };

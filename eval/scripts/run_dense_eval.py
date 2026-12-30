@@ -46,7 +46,11 @@ def relevance_metrics(
     recall = len(hits) / len(relevant)
 
     reciprocal_rank = next(
-        (1.0 / rank for rank, is_relevant in enumerate(retrieved_relevant, start=1) if is_relevant),
+        (
+            1.0 / rank
+            for rank, is_relevant in enumerate(retrieved_relevant, start=1)
+            if is_relevant
+        ),
         0.0,
     )
     dcg = sum(
@@ -96,7 +100,9 @@ async def main() -> int:
     per_query: list[dict[str, Any]] = []
     latencies: list[float] = []
 
-    async with httpx.AsyncClient(timeout=180.0) as client:
+    api_key = os.getenv("API_AUTH_TOKEN")
+    headers = {"X-GraphMind-API-Key": api_key} if api_key else {}
+    async with httpx.AsyncClient(timeout=180.0, headers=headers) as client:
         # Warm the local embedding model; exclude one-time download/load from query P95.
         warmup = await client.post(
             f"{args.api_url.rstrip('/')}/v1/search/dense",
@@ -140,7 +146,9 @@ async def main() -> int:
         "embedding_model": EMBEDDING_MODEL,
         "retrieval_config": {"strategy": "exact_cosine", "top_k": TOP_K},
         "answerable_cases": len(per_query),
-        "unanswerable_cases_deferred": sum(not case["answerable"] for case in dataset["cases"]),
+        "unanswerable_cases_deferred": sum(
+            not case["answerable"] for case in dataset["cases"]
+        ),
         "recall_at_5": sum(row["recall"] for row in per_query) / len(per_query),
         "mrr": sum(row["reciprocal_rank"] for row in per_query) / len(per_query),
         "ndcg_at_5": sum(row["ndcg"] for row in per_query) / len(per_query),
@@ -158,7 +166,9 @@ async def main() -> int:
                 "SELECT source_sha256 FROM documents ORDER BY source_sha256"
             )
             if not corpus_rows:
-                raise SystemExit("No documents are ingested; cannot record a corpus version.")
+                raise SystemExit(
+                    "No documents are ingested; cannot record a corpus version."
+                )
             corpus_digest = hashlib.sha256(
                 "|".join(row["source_sha256"].strip() for row in corpus_rows).encode()
             ).hexdigest()
@@ -192,7 +202,12 @@ async def main() -> int:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     output_path = RESULTS_DIR / f"{run_id}.json"
     output_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(json.dumps({key: value for key, value in summary.items() if key != "per_query"}, indent=2))
+    print(
+        json.dumps(
+            {key: value for key, value in summary.items() if key != "per_query"},
+            indent=2,
+        )
+    )
     print(f"Detailed report: {output_path.relative_to(ROOT)}")
     return 0
 

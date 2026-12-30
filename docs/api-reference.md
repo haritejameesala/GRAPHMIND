@@ -9,9 +9,9 @@ All request and response bodies use JSON unless the endpoint is marked as a mult
 | Method | Path | Purpose | Workspace usage |
 |---|---|---|---|
 | GET | `/health/live` | Confirms that the API process is responding. | Header service indicator |
-| GET | `/health/ready` | Checks PostgreSQL connectivity. | Header service indicator |
+| GET | `/health/ready` | Checks PostgreSQL, Neo4j vector-index readiness and the extraction worker in production. | Header service indicator |
 
-The readiness endpoint checks PostgreSQL, the required relational store. Neo4j is optional to the API process and is reported separately by the graph status endpoint.
+In local development readiness checks PostgreSQL and reports graph worker state. In production, readiness requires PostgreSQL, an online Neo4j vector index and a running graph extraction worker.
 
 ## Corpus
 
@@ -34,9 +34,9 @@ Content type: `multipart/form-data`.
 | `arxiv_id` | No | Modern arXiv identifier format |
 | `publication_year` | No | Integer from 1900 to 2100 |
 
-The endpoint validates and extracts text page by page, creates page-bounded chunks, generates local BGE embeddings, checks the file SHA-256 for duplicates and persists the document and chunks in one PostgreSQL transaction. The uploaded PDF binary is not retained.
+The endpoint validates and extracts text page by page, creates page-bounded chunks, generates local BGE embeddings, checks the file SHA-256 for duplicates and persists the document, chunks and idempotent graph extraction job in one PostgreSQL transaction. The response includes `graph_job_id` and `graph_job_status`. A worker asynchronously extracts entities/claims and writes the Neo4j projection. The uploaded PDF binary is not retained.
 
-**Workspace:** Corpus upload form. A successful upload refreshes corpus metrics and the document catalogue. The Neo4j projection is refreshed explicitly from the Knowledge graph view.
+**Workspace:** Corpus upload form. A successful upload refreshes corpus metrics and the document catalogue. Graph extraction starts asynchronously. The Knowledge graph view shows the persistent job counts.
 
 ## Retrieval
 
@@ -46,11 +46,11 @@ The search endpoints accept JSON with `query` (3–2,000 characters) and `top_k`
 |---|---|---|---|---|
 | POST | `/v1/search/dense` | None | Exact pgvector cosine retrieval | Research assistant · Dense |
 | POST | `/v1/search/hybrid` | `candidate_k` (5–100), `rrf_k` (1–200) | Dense + PostgreSQL full-text + identifier channels, fused by RRF | Research assistant · Hybrid |
-| POST | `/v1/search/graph` | None | Experimental Neo4j lexical concept retrieval | Research assistant · Graph |
+| POST | `/v1/search/graph` | `candidate_k` (5–100), `rrf_k` (1–200), `max_hops` (1–3) | Neo4j vector seeds + bounded claim paths, fused with PostgreSQL Hybrid by RRF | Research assistant · Graph |
 
 Each search response contains a `results` array with the paper, page, source URL, passage text and retrieval-specific scores or metadata. Hybrid search uses PostgreSQL `ts_rank_cd` for its full-text channel; it is not BM25.
 
-The graph search response also includes matched concepts and a methodological note. Graph retrieval is currently a deterministic lexical co-occurrence baseline, not a semantic ontology or a validated GraphRAG system.
+The graph search response includes graph/hybrid candidate counts, connected entity names and source-backed claims. A claim includes its exact evidence quote, source chunk/document IDs and source page. Graph candidates are deduplicated and fused with PostgreSQL Hybrid using RRF. The hop limit applies to claim traversal and is bounded to 1–3 logical hops.
 
 ## Answer generation
 
@@ -67,7 +67,7 @@ Example request:
 }
 ```
 
-`retrieval_mode` is one of `dense`, `hybrid` or `graph`. The backend retrieves page-aware passages and calls the configured LiteLLM provider. The response includes the answer, retrieval mode, model, source citations, token usage, known estimated cost and a structural citation-marker check.
+`retrieval_mode` is one of `dense`, `hybrid` or `graph`. `max_hops` optionally controls GraphRAG traversal (1–3, default 2). The backend retrieves page-aware passages and calls the configured LiteLLM provider. The response includes the answer, retrieval mode, model, source citations, token usage, known estimated cost and a structural citation-marker check.
 
 The citation check verifies that cited IDs exist in the retrieved context. It does not establish semantic entailment. Configure `LLM_MODEL` and the matching provider key to enable generation.
 
@@ -77,10 +77,13 @@ The citation check verifies that cited IDs exist in the retrieved context. It do
 
 | Method | Path | Purpose | Workspace usage |
 |---|---|---|---|
-| GET | `/v1/graph/status` | Returns the graph connection status and indexed document, chunk and concept counts. | Overview and Knowledge graph views |
-| POST | `/v1/graph/reindex` | Rebuilds GraphMind-labelled Neo4j nodes from PostgreSQL chunks. | Knowledge graph · Rebuild graph index |
+| GET | `/v1/graph/status` | Neo4j connection/index state, document/chunk/entity/claim counts, vector/full-text index states and extraction queue summary. | Overview and Knowledge graph views |
+| GET | `/v1/graph/jobs` | Counts queued, processing, retrying, completed and dead jobs. | Knowledge graph job strip |
+| POST | `/v1/graph/reindex` | Idempotently queue/requeue graph projection jobs for corpus documents. Does not delete the existing graph. | Knowledge graph · Queue reindex |
+| GET | `/v1/graph/entities?q=...&limit=...` | Search graph entities and return relation/evidence counts. | Knowledge graph entity explorer |
+| GET | `/v1/graph/entities/{entity_id}` | Return incoming/outgoing claims and their supporting document/page references. | Knowledge graph entity detail |
 
-PostgreSQL remains the source of truth. Reindexing replaces only GraphMind-labelled nodes in Neo4j; it does not modify relational documents or vectors.
+PostgreSQL remains authoritative for documents, chunks, embeddings, durable jobs and evaluation runs. Neo4j is the graph retrieval store. Reindexing queues idempotent projection work and leaves the previous graph available until each document is successfully reprojected.
 
 ## Metrics and experiment history
 
@@ -101,6 +104,8 @@ The frontend API client is centralized in `frontend/lib/api.ts`; shared response
 | Global service indicator | `GET /health/live`, `GET /health/ready` |
 | Overview | `GET /v1/metrics/overview`, `GET /v1/documents`, `GET /v1/graph/status` |
 | Research assistant | `POST /v1/search/dense`, `POST /v1/search/hybrid`, `POST /v1/search/graph`, `POST /v1/answers` |
+| Knowledge graph entity browser | `GET /v1/graph/entities`, `GET /v1/graph/entities/{entity_id}` |
+| Knowledge graph job controls | `GET /v1/graph/jobs`, `POST /v1/graph/reindex` |
 | Corpus | `GET /v1/documents`, `POST /v1/documents/upload` |
 | Knowledge graph | `GET /v1/graph/status`, `POST /v1/graph/reindex` |
 | Experiments | `GET /v1/metrics/overview` |

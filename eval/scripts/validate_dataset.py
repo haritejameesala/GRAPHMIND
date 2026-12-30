@@ -17,8 +17,15 @@ VALID_SPLITS = {"development", "held_out"}
 def validate_case(case: dict[str, Any], index: int) -> list[str]:
     errors: list[str] = []
     required = {
-        "id", "category", "question", "answerable", "expected_answer",
-        "expected_claims", "source_refs", "expected_behavior", "split",
+        "id",
+        "category",
+        "question",
+        "answerable",
+        "expected_answer",
+        "expected_claims",
+        "source_refs",
+        "expected_behavior",
+        "split",
     }
     missing = required - case.keys()
     if missing:
@@ -50,7 +57,10 @@ def validate_case(case: dict[str, Any], index: int) -> list[str]:
         errors.append(f"{prefix}: answerable category requires answerable=true")
 
     if answerable:
-        if not isinstance(case.get("expected_answer"), str) or not case["expected_answer"].strip():
+        if (
+            not isinstance(case.get("expected_answer"), str)
+            or not case["expected_answer"].strip()
+        ):
             errors.append(f"{prefix}: answerable case requires expected_answer")
         if not claims:
             errors.append(f"{prefix}: answerable case requires expected_claims")
@@ -60,9 +70,13 @@ def validate_case(case: dict[str, Any], index: int) -> list[str]:
             errors.append(f"{prefix}: answerable case must use answer_with_citations")
     else:
         if case.get("expected_answer") is not None:
-            errors.append(f"{prefix}: unanswerable case must set expected_answer to null")
+            errors.append(
+                f"{prefix}: unanswerable case must set expected_answer to null"
+            )
         if refs or claims:
-            errors.append(f"{prefix}: unanswerable case must not contain supporting refs or claims")
+            errors.append(
+                f"{prefix}: unanswerable case must not contain supporting refs or claims"
+            )
         if case.get("expected_behavior") != "abstain":
             errors.append(f"{prefix}: unanswerable case must expect abstention")
 
@@ -77,13 +91,19 @@ def validate_case(case: dict[str, Any], index: int) -> list[str]:
         if not isinstance(paper_id, str) or not paper_id.strip():
             errors.append(f"{prefix}: source_refs[{ref_index}] needs paper_id")
         if not isinstance(page, int) or page < 1:
-            errors.append(f"{prefix}: source_refs[{ref_index}] needs a positive PDF page")
+            errors.append(
+                f"{prefix}: source_refs[{ref_index}] needs a positive PDF page"
+            )
         if not isinstance(quote, str) or len(quote.strip()) < 8:
-            errors.append(f"{prefix}: source_refs[{ref_index}] needs an exact quote of at least 8 chars")
+            errors.append(
+                f"{prefix}: source_refs[{ref_index}] needs an exact quote of at least 8 chars"
+            )
         if isinstance(paper_id, str) and isinstance(page, int):
             key = (paper_id, page)
             if key in seen_refs:
-                errors.append(f"{prefix}: duplicate source reference {paper_id} page {page}")
+                errors.append(
+                    f"{prefix}: duplicate source reference {paper_id} page {page}"
+                )
             seen_refs.add(key)
 
     return errors
@@ -114,13 +134,19 @@ def main() -> int:
         errors.extend(validate_case(case, index))
 
     if len(cases) < args.require_minimum:
-        errors.append(f"expected at least {args.require_minimum} cases, found {len(cases)}")
+        errors.append(
+            f"expected at least {args.require_minimum} cases, found {len(cases)}"
+        )
 
     if args.require_complete_targets:
         expected_categories = payload.get("target_distribution", {})
         expected_splits = payload.get("target_split_distribution", {})
-        actual_categories = Counter(case.get("category") for case in cases if isinstance(case, dict))
-        actual_splits = Counter(case.get("split") for case in cases if isinstance(case, dict))
+        actual_categories = Counter(
+            case.get("category") for case in cases if isinstance(case, dict)
+        )
+        actual_splits = Counter(
+            case.get("split") for case in cases if isinstance(case, dict)
+        )
         for category, expected in expected_categories.items():
             if actual_categories[category] != expected:
                 errors.append(
@@ -128,7 +154,9 @@ def main() -> int:
                 )
         for split, expected in expected_splits.items():
             if actual_splits[split] != expected:
-                errors.append(f"split {split}: expected {expected} cases, found {actual_splits[split]}")
+                errors.append(
+                    f"split {split}: expected {expected} cases, found {actual_splits[split]}"
+                )
 
     if errors:
         print("\n".join(f"ERROR: {error}" for error in errors))

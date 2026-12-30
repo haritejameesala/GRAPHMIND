@@ -1,1 +1,1 @@
-"""Graph indexing and graph-assisted retrieval for GraphMind."""
+"""Entity/claim extraction, durable graph projection and Neo4j GraphRAG retrieval."""
