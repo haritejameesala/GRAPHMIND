@@ -36,6 +36,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         "NEO4J_URI": settings.neo4j_uri,
         "NEO4J_PASSWORD": settings.neo4j_password,
         "LLM_MODEL": settings.llm_model,
+        "LLM_FALLBACK_MODEL": settings.llm_fallback_model,
     }
     missing = [name for name, value in required_settings.items() if not value]
     if production and missing:
