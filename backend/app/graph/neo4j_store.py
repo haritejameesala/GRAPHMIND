@@ -124,7 +124,7 @@ async def index_document(
         )
 
     async with driver.session(database=database) as session:
-        async with session.begin_transaction() as tx:
+        async with await session.begin_transaction() as tx:
             result = await tx.run(
                 """
                 MERGE (d:GraphMindDocument {id: $document_id})
