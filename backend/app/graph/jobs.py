@@ -47,16 +47,6 @@ async def enqueue_document_graph_job(
                     THEN graph_extraction_jobs.completed_at
                 ELSE NULL
             END,
-            attempts = CASE
-                WHEN graph_extraction_jobs.status IN ('queued', 'processing', 'retrying')
-                    THEN graph_extraction_jobs.attempts
-                ELSE 0
-            END,
-            completed_at = CASE
-                WHEN graph_extraction_jobs.status IN ('queued', 'processing', 'retrying')
-                    THEN graph_extraction_jobs.completed_at
-                ELSE NULL
-            END,
             updated_at = NOW(),
             last_error = CASE
                 WHEN graph_extraction_jobs.status IN ('queued', 'processing', 'retrying')
