@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-base-en-v1.5"
     embedding_cache_path: str = "/models"
     llm_model: str | None = None
+    llm_fallback_model: str | None = None
+    llm_request_timeout_seconds: int = Field(default=45, ge=5, le=180)
     llm_max_tokens: int = 1200
     cors_origins: str = "http://localhost:3001"
     neo4j_uri: str | None = None
