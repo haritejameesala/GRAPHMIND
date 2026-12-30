@@ -1,9 +1,10 @@
 import re
 from typing import Any
 
-from litellm import acompletion, completion_cost
+from litellm import completion_cost
 
 from app.core.config import settings
+from app.llm.routing import acompletion_with_fallback
 
 CITATION_PATTERN = re.compile(r"\[C(\d+)\]")
 
@@ -125,8 +126,8 @@ async def generate_grounded_answer(
     retrieval_mode: str,
 ) -> dict[str, Any]:
     """Generate an answer through LiteLLM with source-bound citation markers."""
-    if not settings.llm_model:
-        raise RuntimeError("LLM_MODEL is not configured")
+    if not settings.llm_model or not settings.llm_fallback_model:
+        raise RuntimeError("LLM_MODEL and LLM_FALLBACK_MODEL must be configured")
 
     context, citations, evaluation_contexts = build_context(results)
     system_prompt = (
@@ -143,7 +144,7 @@ async def generate_grounded_answer(
         "Write a concise answer. Separate directly stated facts from cautious synthesis."
     )
 
-    response = await acompletion(
+    response, selected_model = await acompletion_with_fallback(
         model=settings.llm_model,
         messages=[
             {"role": "system", "content": system_prompt},
@@ -162,7 +163,7 @@ async def generate_grounded_answer(
     return {
         "answer": answer,
         "retrieval_mode": retrieval_mode,
-        "model": settings.llm_model,
+        "model": selected_model,
         "citations": citations,
         "evaluation_contexts": evaluation_contexts,
         "citation_check": verify_citation_markers(answer, citations),
